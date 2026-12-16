@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type BoardSpec, type Digits, type Move, applyMove, earthOf, heavenOf } from '../logic/board'
 import type { Plan } from '../logic/planner'
-import { playBead } from '../sfx'
+import { playBeadChange } from '../sfx'
 import { useStore } from '../store'
 import { Abacus } from './Abacus'
 
@@ -22,7 +22,6 @@ interface Props {
 
 /** お手本の自動再生（光る珠 → 動く、をステップごとに説明つきで見せる） */
 export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
-  const sound = useStore((s) => s.prefs.sound)
   const places = useStore((s) => s.prefs.placeLabels)
   const frames = useMemo<Frame[]>(() => {
     const out: Frame[] = []
@@ -58,8 +57,11 @@ export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
     if (finished) return
     const f = frames[i]
     if (f.move) {
-      setDigits((d) => applyMove(d, f.move!))
-      if (sound) playBead()
+      const m = f.move
+      const before = digits[m.rod]
+      const after = applyMove(digits, m)
+      setDigits(after)
+      playBeadChange(before, after[m.rod])
     }
     setStage('done')
   }
@@ -95,12 +97,14 @@ export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
     let d = digits
     let k = i
     const s = frames[k].step
+    const before = digits.slice()
     while (k < frames.length && frames[k].step === s) {
       const m = frames[k].move
       if (m) d = applyMove(d, m)
       k++
     }
-    if (sound) playBead()
+    const changed = d.findIndex((x, r) => x !== before[r])
+    if (changed >= 0) playBeadChange(before[changed], d[changed])
     setDigits(d)
     setI(k)
     setStage('hint')

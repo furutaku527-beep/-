@@ -6,7 +6,7 @@ import type { Lesson, Slide } from '../content/types'
 import { type Digits, type Part, beadAction, digitsFromValue, emptyDigits, formatNumber } from '../logic/board'
 import { planCalc } from '../logic/planner'
 import { planOf } from '../logic/problems'
-import { playBead, unlockAudio } from '../sfx'
+import { playBeadChange, playClear, unlockAudio } from '../sfx'
 import { useStore } from '../store'
 import type { Nav } from '../App'
 
@@ -112,7 +112,6 @@ function SlideView({ slide, lesson }: { slide: Slide; lesson: Lesson }) {
 export function PlayBoard({ rods, unit }: { rods: number; unit: number }) {
   const spec = { rods, unit }
   const [digits, setDigits] = useState<Digits>(emptyDigits(rods))
-  const sound = useStore((s) => s.prefs.sound)
   const places = useStore((s) => s.prefs.placeLabels)
   const onTap = (rod: number, part: Part, k: number, dir?: 'up' | 'down') => {
     unlockAudio()
@@ -120,7 +119,7 @@ export function PlayBoard({ rods, unit }: { rods: number; unit: number }) {
     next[rod] = beadAction(next[rod], part, k, dir)
     if (next[rod] === digits[rod]) return
     setDigits(next)
-    if (sound) playBead()
+    playBeadChange(digits[rod], next[rod])
   }
   return (
     <div className="playboard">
@@ -128,8 +127,9 @@ export function PlayBoard({ rods, unit }: { rods: number; unit: number }) {
       <button
         className="btn small"
         onClick={() => {
+          unlockAudio()
+          playClear(digits.reduce((a, d) => a + (d >= 5 ? 1 : 0) + (d % 5), 0))
           setDigits(emptyDigits(rods))
-          if (sound) playBead()
         }}
       >
         ご破算

@@ -26,7 +26,7 @@ import {
   problemText,
   usesBoard,
 } from '../logic/problems'
-import { playBead, playNg, playOk, unlockAudio } from '../sfx'
+import { playBeadChange, playClear, playFail, playFanfare, playMiss, playNg, playOk, playStep, unlockAudio } from '../sfx'
 import { useStore } from '../store'
 
 export interface SessionResult {
@@ -46,6 +46,8 @@ interface Props {
   pass?: number
   targetSec?: number
   onRecord?: (r: SessionResult) => void
+  /** 1問答えるごと（進み具合の記録用） */
+  onProblem?: (ok: boolean) => void
   onRetry: () => void
   onExit: () => void
   onNext?: () => void
@@ -65,7 +67,6 @@ function fmtTime(ms: number): string {
 
 export function Session(props: Props) {
   const { spec, mode, problems } = props
-  const sound = useStore((s) => s.prefs.sound)
   const places = useStore((s) => s.prefs.placeLabels)
   const recordTech = useStore((s) => s.recordTech)
 
@@ -105,6 +106,7 @@ export function Session(props: Props) {
     if (resultsRef.current.length > idx) return
     resultsRef.current = [...resultsRef.current, ok]
     setResults(resultsRef.current)
+    props.onProblem?.(ok)
   }
 
   const next = () => {
@@ -154,7 +156,6 @@ export function Session(props: Props) {
         problem={problem}
         spec={spec}
         mode={mode}
-        sound={sound}
         places={places}
         isLast={idx + 1 >= problems.length}
         onAnswered={(ok, plan) => {
@@ -182,14 +183,13 @@ interface PVProps {
   problem: Problem
   spec: BoardSpec
   mode: Mode
-  sound: boolean
   places: boolean
   isLast: boolean
   onAnswered: (ok: boolean, plan: Plan | null) => void
   onNext: () => void
 }
 
-function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, onNext }: PVProps) {
+function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }: PVProps) {
   const board = usesBoard(problem)
   const plan = useMemo(() => planOf(problem, spec), [problem, spec])
   const initial = useMemo<Digits>(
@@ -234,7 +234,7 @@ function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, o
     }
     setFeedback({ ok })
     setFlash(ok ? 'ok' : 'ng')
-    if (sound) (ok ? playOk : playNg)()
+    ;(ok ? playOk : playNg)()
   }
 
   // お手本つき：次のステップへ
@@ -248,6 +248,7 @@ function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, o
     setSi(s)
     setMi(m)
     if (s >= steps.length) answer(true)
+    else if (s !== si) playStep()
   }
 
   const onTap = (rod: number, part: Part, k: number, dir?: 'up' | 'down') => {
@@ -269,20 +270,20 @@ function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, o
           nextDigits[rod] = nd
           setDigits(nextDigits)
           setMessage(null)
-          if (sound) playBead()
+          playBeadChange(cur, nd)
           if (newVal === gMove.to) advanceGuided(si, mi + 1)
           return
         }
       }
       setMessage('そこじゃないよ！ 光っている珠を動かそう')
       setFlash('ng')
-      if (sound) playNg()
+      playMiss()
       return
     }
     const nextDigits = digits.slice()
     nextDigits[rod] = nd
     setDigits(nextDigits)
-    if (sound) playBead()
+    playBeadChange(cur, nd)
   }
 
   // 練習モードのヒント（今の盤面からお手本の続きを探す）
@@ -428,8 +429,9 @@ function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, o
             <button
               className="btn"
               onClick={() => {
+                unlockAudio()
+                playClear(digits.reduce((a, d) => a + (d >= 5 ? 1 : 0) + (d % 5), 0))
                 setDigits(initial)
-                if (sound) playBead()
               }}
             >
               ご破算
@@ -486,6 +488,14 @@ function ResultView(props: Props & { score: number; total: number; timeMs: numbe
     if (score === total) stars = 2
     if (score === total && props.targetSec && timeMs <= props.targetSec * 1000) stars = 3
   }
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (mode === 'test' && !passed) playFail()
+      else playFanfare(stars)
+    }, 150)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return (
     <div className="screen result">
       <div className="result-card">
@@ -511,6 +521,9 @@ function ResultView(props: Props & { score: number; total: number; timeMs: numbe
                 : score >= pass - 2
                   ? `あと少し！合格は${pass}問以上です`
                   : `合格は${pass}問以上。練習でもう少し慣れてから再挑戦しよう`}
+            </div>
+            <div className="result-tip">
+              {passed ? '' : '合格しなくても次のレッスンに進めます。あとでいつでも再挑戦できます'}
             </div>
             {passed && stars < 3 && (
               <div className="result-tip">
@@ -538,8 +551,8 @@ function ResultView(props: Props & { score: number; total: number; timeMs: numbe
         ))}
       </div>
       <div className="result-buttons">
-        {props.onNext && (mode !== 'test' || passed) && (
-          <button className="btn primary big" onClick={props.onNext}>
+        {props.onNext && (
+          <button className={`btn big ${mode !== 'test' || passed ? 'primary' : ''}`} onClick={props.onNext}>
             {props.nextLabel ?? '次へ進む'}
           </button>
         )}

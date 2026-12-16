@@ -4,7 +4,7 @@ import { ALL_TECHS } from '../content/courseA'
 import { type BoardSpec, formatNumber } from '../logic/board'
 import { genCalc, randNumber } from '../logic/generator'
 import type { Problem } from '../logic/problems'
-import { playNg, playOk, unlockAudio } from '../sfx'
+import { playCount, playFlash, playNg, playOk, playSample, unlockAudio } from '../sfx'
 import { TECH_NAMES, useStore, weakTechs } from '../store'
 import type { Nav } from '../App'
 import { PlayBoard } from './Explain'
@@ -240,7 +240,6 @@ export function Flash({ nav }: { nav: Nav }) {
   const [count, setCountdown] = useState(3)
   const [input, setInput] = useState('')
   const [ok, setOk] = useState(false)
-  const sound = useStore((s) => s.prefs.sound)
 
   const start = () => {
     unlockAudio()
@@ -254,6 +253,7 @@ export function Flash({ nav }: { nav: Nav }) {
 
   useEffect(() => {
     if (phase !== 'count') return
+    playCount(count === 0)
     if (count === 0) {
       setPhase('show')
       setCur(0)
@@ -267,6 +267,7 @@ export function Flash({ nav }: { nav: Nav }) {
   useEffect(() => {
     if (phase !== 'show') return
     if (visible) {
+      playFlash()
       const t = setTimeout(() => setVisible(false), speed * 0.8)
       return () => clearTimeout(t)
     }
@@ -284,7 +285,7 @@ export function Flash({ nav }: { nav: Nav }) {
     const sum = nums.reduce((a, b) => a + b, 0)
     const good = Number(input) === sum
     setOk(good)
-    if (sound) (good ? playOk : playNg)()
+    ;(good ? playOk : playNg)()
     setPhase('result')
   }
 
@@ -353,7 +354,7 @@ export function Settings({ nav }: { nav: Nav }) {
   const prefs = useStore((s) => s.prefs)
   const setPref = useStore((s) => s.setPref)
   const resetAll = useStore((s) => s.resetAll)
-  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'unlockAll', desc: string) => (
+  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'ignoreSilent', desc: string) => (
     <label className="setting">
       <div>
         <div className="setting-label">{label}</div>
@@ -366,7 +367,35 @@ export function Settings({ nav }: { nav: Nav }) {
     <div className="screen">
       <Bar nav={nav} title="設定・使い方" />
       <div className="scroll">
-        {toggle('効果音', 'sound', '珠の音・正解音')}
+        {toggle('効果音', 'sound', '珠を弾く音・正解音・ファンファーレなど')}
+        {prefs.sound && (
+          <>
+            <div className="setting">
+              <div className="setting-grow">
+                <div className="setting-label">音量</div>
+                <input
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round((prefs.volume ?? 0.8) * 100)}
+                  onChange={(e) => setPref('volume', Number(e.target.value) / 100)}
+                />
+              </div>
+              <button
+                className="btn small"
+                onClick={() => {
+                  unlockAudio()
+                  playSample()
+                }}
+              >
+                🔊 試す
+              </button>
+            </div>
+            {toggle('マナーモード中も鳴らす', 'ignoreSilent', 'iPhoneの消音スイッチがオンでも音を出す（音楽アプリの再生は止まります）')}
+          </>
+        )}
         <div className="setting">
           <div>
             <div className="setting-label">珠の色</div>
@@ -386,11 +415,10 @@ export function Settings({ nav }: { nav: Nav }) {
           </div>
         </div>
         {toggle('位の名前を表示', 'placeLabels', '盤の下に「一・十・百…」を出す')}
-        {toggle('全レッスンを開放', 'unlockAll', 'テストに合格しなくても先のレッスンを選べる')}
 
         <div className="help">
           <h3>このアプリの進め方</h3>
-          <p>各レッスンは ①説明 → ②お手本つき → ③練習 → ④合格テスト の順に進めます。テストで10問中9問正解すると次のレッスンが開きます。</p>
+          <p>各レッスンは ①説明 → ②お手本つき → ③練習 → ④合格テスト の順に進めます。テストは10問中9問正解で合格です。合格しなくても、どのレッスンにも自由に進めます。レッスン一覧で、各レッスンの進み具合（％）と4つの段階の達成度が見られます。</p>
           <h3>珠の動かし方</h3>
           <p>珠を指で上下に弾く（スワイプする）と、本物のそろばんと同じように動きます。タップでも動かせます：離れている1珠をタップするとその珠まで梁に寄り、付いている1珠をタップするとその珠から下が離れます。5珠はタップで付いたり離れたりします。</p>
           <h3>iPhoneのホーム画面に追加</h3>

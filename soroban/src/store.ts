@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { ALL_LESSONS, courseOf, lessonsOf } from './content'
-import type { Lesson, Mode } from './content/types'
+import { type CourseId, type Lesson, type Mode, countOf } from './content/types'
 import type { TechKey } from './logic/planner'
 
 export interface LessonProgress {
@@ -24,9 +24,12 @@ export type BeadStyle = 'kaba' | 'tsuge'
 
 interface Prefs {
   sound: boolean
+  /** 音量 0〜1 */
+  volume: number
+  /** iPhoneのマナーモード（消音）中も音を鳴らす */
+  ignoreSilent: boolean
   /** 珠の材質（見た目） */
   beadStyle: BeadStyle
-  unlockAll: boolean
   /** 盤の下に位の名前を出す */
   placeLabels: boolean
 }
@@ -36,9 +39,14 @@ interface Store {
   tech: Partial<Record<TechKey, TechStat>>
   prefs: Prefs
   streakDays: string[]
+  /** コースごとに最後に開いたレッスン */
+  lastLesson: Partial<Record<CourseId, string>>
 
   markExplained: (id: string) => void
   recordSession: (lesson: Lesson, mode: Mode, score: number, total: number, timeMs: number, stars: number, passed: boolean) => void
+  /** 1問解くごとの進み具合（お手本つき・練習） */
+  addProgress: (lessonId: string, mode: Mode) => void
+  visitLesson: (lesson: Lesson) => void
   recordTech: (keys: Iterable<TechKey>, ok: boolean) => void
   setPref: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void
   resetAll: () => void
@@ -64,19 +72,19 @@ export const useStore = create<Store>()(
     (set) => ({
       progress: {},
       tech: {},
-      prefs: { sound: true, beadStyle: 'kaba', unlockAll: false, placeLabels: true },
+      prefs: { sound: true, volume: 0.8, ignoreSilent: true, beadStyle: 'kaba', placeLabels: true },
       streakDays: [],
+      lastLesson: {},
 
       markExplained: (id) =>
         set((s) => ({
           progress: { ...s.progress, [id]: { ...(s.progress[id] ?? EMPTY_PROGRESS), explained: true } },
         })),
 
-      recordSession: (lesson, mode, score, total, timeMs, stars, passed) =>
+      recordSession: (lesson, mode, score, _total, timeMs, stars, passed) =>
         set((s) => {
           const p = { ...(s.progress[lesson.id] ?? EMPTY_PROGRESS) }
-          if (mode === 'guided') p.guided += 1
-          if (mode === 'practice') p.practiced += total
+          // お手本つき・練習の問題数は1問ごとに addProgress で数える
           if (mode === 'test') {
             p.bestScore = Math.max(p.bestScore, score)
             if (passed) {
@@ -90,6 +98,22 @@ export const useStore = create<Store>()(
           return { progress: { ...s.progress, [lesson.id]: p }, streakDays }
         }),
 
+      addProgress: (lessonId, mode) =>
+        set((s) => {
+          if (mode === 'test') return {}
+          const p = { ...(s.progress[lessonId] ?? EMPTY_PROGRESS) }
+          if (mode === 'guided') p.guided += 1
+          else p.practiced += 1
+          return { progress: { ...s.progress, [lessonId]: p } }
+        }),
+
+      visitLesson: (lesson) =>
+        set((s) =>
+          s.lastLesson[lesson.course] === lesson.id
+            ? {}
+            : { lastLesson: { ...s.lastLesson, [lesson.course]: lesson.id } },
+        ),
+
       recordTech: (keys, ok) =>
         set((s) => {
           const tech = { ...s.tech }
@@ -102,11 +126,24 @@ export const useStore = create<Store>()(
 
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
 
-      resetAll: () => set({ progress: {}, tech: {}, streakDays: [] }),
+      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {} }),
     }),
     {
       name: 'soroban-dojo',
-      version: 1,
+      version: 2,
+      // v1 →v2：お手本つきの記録を「回数」から「問題数」に変える
+      migrate: (persisted, version) => {
+        const st = (persisted ?? {}) as Partial<Store>
+        if (version < 2 && st.progress) {
+          const progress: Record<string, LessonProgress> = {}
+          for (const [id, p] of Object.entries(st.progress)) {
+            const lesson = ALL_LESSONS.find((l) => l.id === id)
+            progress[id] = lesson ? { ...p, guided: p.guided * countOf(lesson, 'guided') } : p
+          }
+          return { ...st, progress } as Store
+        }
+        return st as Store
+      },
       // 後から増えた設定項目に既定値を入れる
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Store>
@@ -120,12 +157,53 @@ export function progressOf(progress: Record<string, LessonProgress>, id: string)
   return progress[id] ?? EMPTY_PROGRESS
 }
 
-/** 前のレッスンのテストに合格していれば開く（各コースの最初は常に開いている） */
-export function isUnlocked(lesson: Lesson, progress: Record<string, LessonProgress>, unlockAll: boolean): boolean {
-  if (unlockAll) return true
-  const list = lessonsOf(courseOf(lesson.course))
-  const i = list.findIndex((l) => l.id === lesson.id)
-  return i <= 0 || progressOf(progress, list[i - 1].id).passed
+/** 練習で「やった」とみなす問題数 */
+export const PRACTICE_GOAL = 10
+
+export interface StepStatus {
+  explain: number
+  guided: number
+  practice: number
+  test: number
+}
+
+/** 4つの段階それぞれの達成度（0〜1） */
+export function stepStatus(lesson: Lesson, p: LessonProgress): StepStatus {
+  return {
+    explain: p.explained ? 1 : 0,
+    guided: Math.min(1, p.guided / countOf(lesson, 'guided')),
+    practice: Math.min(1, p.practiced / PRACTICE_GOAL),
+    test: p.passed ? 1 : Math.min(0.9, p.bestScore / countOf(lesson, 'test')),
+  }
+}
+
+/** レッスン全体の進み具合（％）：説明・お手本つき・練習・テストを各25％ */
+export function lessonPercent(lesson: Lesson, p: LessonProgress): number {
+  const s = stepStatus(lesson, p)
+  return Math.round(((s.explain + s.guided + s.practice + s.test) / 4) * 100)
+}
+
+/** 合格していなくても、すべてのレッスンを選べる */
+export function isUnlocked(): boolean {
+  return true
+}
+
+/** コースの「つづきから」：最後に開いたレッスン（終わっていれば次）か、最初の未完了レッスン */
+export function continueLesson(
+  courseId: CourseId,
+  progress: Record<string, LessonProgress>,
+  last: string | undefined,
+): Lesson | undefined {
+  const list = lessonsOf(courseOf(courseId))
+  if (last) {
+    const i = list.findIndex((l) => l.id === last)
+    if (i >= 0) {
+      const l = list[i]
+      if (lessonPercent(l, progressOf(progress, l.id)) < 100 || !list[i + 1]) return l
+      return list[i + 1]
+    }
+  }
+  return list.find((l) => lessonPercent(l, progressOf(progress, l.id)) < 100)
 }
 
 export function totalStars(progress: Record<string, LessonProgress>): number {

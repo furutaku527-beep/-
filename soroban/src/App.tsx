@@ -46,6 +46,7 @@ function LessonSession({ nav, lesson, mode }: { nav: Nav; lesson: Lesson; mode: 
   const [run, setRun] = useState(0)
   const problems = useMemo(() => makeProblems(lesson, mode), [lesson, mode, run])
   const recordSession = useStore((s) => s.recordSession)
+  const addProgress = useStore((s) => s.addProgress)
   const next = nextLesson(lesson)
   const onNext =
     mode === 'guided'
@@ -67,6 +68,7 @@ function LessonSession({ nav, lesson, mode }: { nav: Nav; lesson: Lesson; mode: 
       pass={passOf(lesson)}
       targetSec={lesson.targetSec}
       onRecord={(r) => recordSession(lesson, mode, r.score, r.total, r.timeMs, r.stars, r.passed)}
+      onProblem={() => addProgress(lesson.id, mode)}
       onRetry={() => setRun((x) => x + 1)}
       onExit={nav.back}
       onNext={onNext}

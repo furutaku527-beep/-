@@ -1,7 +1,8 @@
+import { useEffect } from 'react'
 import { COURSES, courseOf, lessonsOf, nextLesson } from '../content'
 import type { CourseId, Lesson, Mode } from '../content/types'
 import { countOf, passOf } from '../content/types'
-import { isUnlocked, progressOf, totalStars, useStore } from '../store'
+import { type StepStatus, continueLesson, lessonPercent, progressOf, stepStatus, totalStars, useStore } from '../store'
 import type { Nav } from '../App'
 
 function Stars({ n }: { n: number }) {
@@ -16,11 +17,33 @@ function Stars({ n }: { n: number }) {
   )
 }
 
+/** 説明・お手本・練習・テストの4段の進み具合 */
+function StepBar({ st, small }: { st: StepStatus; small?: boolean }) {
+  const items: [string, number][] = [
+    ['説明', st.explain],
+    ['お手本', st.guided],
+    ['練習', st.practice],
+    ['テスト', st.test],
+  ]
+  return (
+    <div className={`stepbar ${small ? 'small' : ''}`}>
+      {items.map(([label, v]) => (
+        <div key={label} className={`seg ${v >= 1 ? 'full' : v > 0 ? 'part' : ''}`}>
+          <div className="seg-bar">
+            <span style={{ width: `${Math.round(v * 100)}%` }} />
+          </div>
+          <div className="seg-label">{label}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ───────────────────────── ホーム ─────────────────────────
 
 export function Home({ nav }: { nav: Nav }) {
   const progress = useStore((s) => s.progress)
-  const unlockAll = useStore((s) => s.prefs.unlockAll)
+  const last = useStore((s) => s.lastLesson)
   const days = useStore((s) => s.streakDays.length)
   return (
     <div className="screen home">
@@ -35,7 +58,9 @@ export function Home({ nav }: { nav: Nav }) {
       {COURSES.map((c) => {
         const list = lessonsOf(c)
         const passed = list.filter((l) => progressOf(progress, l.id).passed).length
-        const cont = list.find((l) => !progressOf(progress, l.id).passed && isUnlocked(l, progress, unlockAll))
+        const pct = Math.round(list.reduce((a, l) => a + lessonPercent(l, progressOf(progress, l.id)), 0) / list.length)
+        const cont = continueLesson(c.id, progress, last?.[c.id])
+        const started = list.some((l) => lessonPercent(l, progressOf(progress, l.id)) > 0)
         return (
           <div key={c.id} className={`course-card course-${c.id}`}>
             <button className="course-main" onClick={() => nav.push({ name: 'course', course: c.id })}>
@@ -43,23 +68,23 @@ export function Home({ nav }: { nav: Nav }) {
               <div className="course-title">{c.title}</div>
               <div className="course-sub">{c.subtitle}</div>
               <div className="course-bar">
-                <span style={{ width: `${(passed / list.length) * 100}%` }} />
+                <span style={{ width: `${pct}%` }} />
               </div>
               <div className="course-count">
-                合格 {passed} / {list.length} レッスン
+                進み具合 {pct}%　・　合格 {passed} / {list.length} レッスン
               </div>
             </button>
             {cont && (
               <button className="btn primary course-cont" onClick={() => nav.push({ name: 'lesson', id: cont.id })}>
-                {passed === 0 && !progressOf(progress, cont.id).explained ? 'はじめる' : 'つづきから'}：{cont.no}. {cont.title}
+                {started ? 'つづきから' : 'はじめる'}：{cont.no}. {cont.title}
               </button>
             )}
           </div>
         )
       })}
-      {progressOf(progress, 'a1').passed === false && (
+      {!progressOf(progress, 'a1').explained && (
         <div className="home-note">
-          はじめての人は、コースAの1から順番に進めてください。かけ算・わり算（コースB・C）は、足し算・引き算に慣れてからがおすすめです。
+          はじめての人は、コースAの1から順番に進めるのがおすすめです。どのレッスンも自由に選べて、テストに合格しなくても次に進めます。
         </div>
       )}
 
@@ -89,7 +114,7 @@ export function Home({ nav }: { nav: Nav }) {
 export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
   const course = courseOf(id)
   const progress = useStore((s) => s.progress)
-  const unlockAll = useStore((s) => s.prefs.unlockAll)
+  const last = useStore((s) => s.lastLesson[id])
   return (
     <div className="screen">
       <header className="bar">
@@ -108,19 +133,23 @@ export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
             <div className="stage-title">{st.title}</div>
             {st.lessons.map((l) => {
               const p = progressOf(progress, l.id)
-              const open = isUnlocked(l, progress, unlockAll)
+              const pct = lessonPercent(l, p)
               return (
                 <button
                   key={l.id}
-                  className={`lesson-row ${open ? '' : 'locked'} ${p.passed ? 'passed' : ''}`}
-                  onClick={() => open && nav.push({ name: 'lesson', id: l.id })}
+                  className={`lesson-row ${p.passed ? 'passed' : ''} ${last === l.id ? 'last' : ''}`}
+                  onClick={() => nav.push({ name: 'lesson', id: l.id })}
                 >
-                  <div className="lesson-no">{open ? l.no : '🔒'}</div>
+                  <div className="lesson-no">{l.no}</div>
                   <div className="lesson-info">
                     <div className="lesson-title">{l.title}</div>
                     <div className="lesson-goal">{l.goal}</div>
+                    {pct > 0 && <StepBar st={stepStatus(l, p)} small />}
                   </div>
-                  <div className="lesson-side">{p.passed ? <Stars n={p.stars} /> : open ? '›' : ''}</div>
+                  <div className="lesson-side">
+                    <div className={`pct ${pct >= 100 ? 'done' : ''}`}>{pct}%</div>
+                    {p.passed ? <Stars n={p.stars} /> : last === l.id ? <div className="last-tag">前回</div> : null}
+                  </div>
                 </button>
               )
             })}
@@ -135,28 +164,35 @@ export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
 
 export function LessonView({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
   const progress = useStore((s) => s.progress)
+  const visitLesson = useStore((s) => s.visitLesson)
+  useEffect(() => visitLesson(lesson), [lesson, visitLesson])
   const p = progressOf(progress, lesson.id)
+  const st = stepStatus(lesson, p)
+  const pct = lessonPercent(lesson, p)
   const next = nextLesson(lesson)
   const step = (
     n: number,
     title: string,
     desc: string,
-    done: boolean,
+    v: number,
     onClick: () => void,
     extra?: string,
     rec?: boolean,
   ) => (
-    <button className={`step-card ${done ? 'done' : ''} ${rec ? 'rec' : ''}`} onClick={onClick}>
-      <div className="step-no">{done ? '✓' : n}</div>
+    <button className={`step-card ${v >= 1 ? 'done' : ''} ${rec ? 'rec' : ''}`} onClick={onClick}>
+      <div className="step-no">{v >= 1 ? '✓' : n}</div>
       <div className="step-info">
         <div className="step-title">{title}</div>
         <div className="step-desc">{desc}</div>
+        <div className="step-bar">
+          <span style={{ width: `${Math.round(v * 100)}%` }} />
+        </div>
       </div>
       {extra && <div className="step-extra">{extra}</div>}
     </button>
   )
   const go = (mode: Mode) => nav.push({ name: 'session', id: lesson.id, mode })
-  const recommend = !p.explained ? 1 : p.guided === 0 ? 2 : p.practiced < 10 ? 3 : 4
+  const recommend = st.explain < 1 ? 1 : st.guided < 1 ? 2 : st.practice < 1 ? 3 : st.test < 1 ? 4 : 0
   return (
     <div className="screen">
       <header className="bar">
@@ -173,41 +209,58 @@ export function LessonView({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
       </header>
       <div className="scroll">
         <div className="lesson-goal-box">🎯 {lesson.goal}</div>
-        {step(1, '説明を読む', 'やり方をお手本アニメで学ぶ', p.explained, () => nav.push({ name: 'explain', id: lesson.id }), undefined, recommend === 1)}
+        <div className="lesson-progress">
+          <div className="lp-head">
+            <span>このレッスンの進み具合</span>
+            <strong>{pct}%</strong>
+          </div>
+          <StepBar st={st} />
+          {p.passed && (
+            <div className="lp-passed">
+              合格 <Stars n={p.stars} />
+            </div>
+          )}
+        </div>
+        {step(1, '説明を読む', 'やり方をお手本アニメで学ぶ', st.explain, () => nav.push({ name: 'explain', id: lesson.id }), undefined, recommend === 1)}
         {step(
           2,
           'お手本つきで練習',
           '光る珠を動かして、手順を体で覚える',
-          p.guided > 0,
+          st.guided,
           () => go('guided'),
-          `${countOf(lesson, 'guided')}問`,
+          `${Math.min(p.guided, countOf(lesson, 'guided'))}/${countOf(lesson, 'guided')}問`,
           recommend === 2,
         )}
         {step(
           3,
           '練習',
           '自分の力で解く（💡ヒントあり）',
-          p.practiced >= 10,
+          st.practice,
           () => go('practice'),
-          p.practiced ? `${p.practiced}問済` : `${countOf(lesson, 'practice')}問`,
+          `${p.practiced}問済`,
           recommend === 3,
         )}
         {step(
           4,
           '合格テスト',
           `${countOf(lesson, 'test')}問中${passOf(lesson)}問以上で合格`,
-          p.passed,
+          st.test,
           () => go('test'),
           p.passed ? '★'.repeat(p.stars) : p.bestScore ? `最高${p.bestScore}問` : undefined,
           recommend === 4,
         )}
-        {p.passed && next && (
-          <button className="btn primary big" onClick={() => nav.replace({ name: 'lesson', id: next.id })}>
+        {next && (
+          <button
+            className={`btn big ${p.passed ? 'primary' : ''}`}
+            onClick={() => nav.replace({ name: 'lesson', id: next.id })}
+          >
             次のレッスンへ：{next.no}. {next.title}
           </button>
         )}
         <div className="tip">
-          練習は何回でもできます。毎回ちがう問題が出るので、テストに受かってからも「練習」で腕をみがこう。
+          {p.passed
+            ? '練習は何回でもできます。毎回ちがう問題が出るので、合格してからも「練習」で腕をみがこう。'
+            : '合格しなくても次のレッスンに進めます。あとで戻ってきてテストに再挑戦しよう。'}
         </div>
       </div>
     </div>

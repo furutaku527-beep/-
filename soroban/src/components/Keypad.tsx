@@ -1,3 +1,5 @@
+import { playKey, unlockAudio } from '../sfx'
+
 interface Props {
   value: string
   onChange: (v: string) => void
@@ -10,6 +12,8 @@ const KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'del', '0', 'ok']
 export function Keypad({ value, onChange, onSubmit, disabled }: Props) {
   const press = (k: string) => {
     if (disabled) return
+    unlockAudio()
+    if (k !== 'ok') playKey()
     if (k === 'del') onChange(value.slice(0, -1))
     else if (k === 'ok') {
       if (value !== '') onSubmit()
