@@ -330,6 +330,7 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
   }
 
   const termIdx = guided ? step?.term : undefined
+  const showGuide = !feedback && ((guided && !!step) || !!hint || !!message)
 
   return (
     <div className="pv">
@@ -364,35 +365,7 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
         />
       )}
 
-      {/* 説明・メッセージ */}
-      <div className="pv-guide">
-        {guided && step && !feedback && (
-          <div className="guide-box">
-            <div className="guide-head">{step.head}</div>
-            {step.caption.split('\n').map((l, i) => (
-              <div key={i} className="guide-line">
-                {l}
-              </div>
-            ))}
-            {step.moves.length === 0 && (
-              <button className="btn primary small" onClick={() => advanceGuided(si + 1, 0)}>
-                わかった
-              </button>
-            )}
-          </div>
-        )}
-        {hint && !feedback && (
-          <div className="guide-box hint">
-            {hint.text.split('\n').map((l, i) => (
-              <div key={i} className={i === 0 ? 'guide-head' : 'guide-line'}>
-                {l}
-              </div>
-            ))}
-          </div>
-        )}
-        {message && !feedback && <div className="pv-msg">{message}</div>}
-      </div>
-
+      {/* 操作ボタン・判定はそろばんのすぐ下に */}
       {feedback ? (
         <div className={`feedback ${feedback.ok ? 'ok' : 'ng'}`}>
           <div className="fb-mark">{feedback.ok ? '⭕ 正解！' : '❌ ざんねん'}</div>
@@ -448,6 +421,37 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
         )
       ) : (
         <Keypad value={input} onChange={setInput} onSubmit={check} />
+      )}
+
+      {/* 説明・メッセージ */}
+      {showGuide && (
+        <div className="pv-guide">
+          {guided && step && !feedback && (
+            <div className="guide-box">
+              <div className="guide-head">{step.head}</div>
+              {step.caption.split('\n').map((l, i) => (
+                <div key={i} className="guide-line">
+                  {l}
+                </div>
+              ))}
+              {step.moves.length === 0 && (
+                <button className="btn primary small" onClick={() => advanceGuided(si + 1, 0)}>
+                  わかった
+                </button>
+              )}
+            </div>
+          )}
+          {hint && !feedback && (
+            <div className="guide-box hint">
+              {hint.text.split('\n').map((l, i) => (
+                <div key={i} className={i === 0 ? 'guide-head' : 'guide-line'}>
+                  {l}
+                </div>
+              ))}
+            </div>
+          )}
+          {message && !feedback && <div className="pv-msg">{message}</div>}
+        </div>
       )}
 
       {demo && plan && (
