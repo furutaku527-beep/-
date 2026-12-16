@@ -13,7 +13,7 @@ import {
   formatNumber,
   heavenOf,
   sameDigits,
-  tapBead,
+  beadAction,
 } from '../logic/board'
 import { type Plan, planStates, techKeysOf } from '../logic/planner'
 import {
@@ -250,11 +250,11 @@ function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, o
     if (s >= steps.length) answer(true)
   }
 
-  const onTap = (rod: number, part: Part, k: number) => {
+  const onTap = (rod: number, part: Part, k: number, dir?: 'up' | 'down') => {
     unlockAudio()
     if (feedback) return
     const cur = digits[rod]
-    const nd = tapBead(cur, part, k)
+    const nd = beadAction(cur, part, k, dir)
     if (nd === cur) return
     if (guided) {
       if (!gMove) return

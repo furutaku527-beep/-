@@ -525,30 +525,31 @@ button {
 }
 .ab-frame {
   position: relative;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f3e4c7, #e9d5b0);
   box-shadow:
-    inset 0 0 0 10px var(--wood),
-    inset 0 0 0 11px var(--wood-dark),
-    0 3px 8px rgba(60, 35, 15, 0.25);
+    0 1px 0 rgba(255, 255, 255, 0.5),
+    0 6px 14px rgba(50, 28, 10, 0.35),
+    0 2px 4px rgba(50, 28, 10, 0.3);
   transition: box-shadow 0.15s;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ab-frame svg {
+  display: block;
+  overflow: visible;
 }
 .ab-frame.touchable {
   touch-action: none;
 }
 .ab-frame.flash-ok {
   box-shadow:
-    inset 0 0 0 10px var(--ok),
-    inset 0 0 0 11px var(--wood-dark),
-    0 3px 8px rgba(60, 35, 15, 0.25);
+    0 0 0 3px var(--ok),
+    0 6px 14px rgba(50, 28, 10, 0.35);
 }
 .ab-frame.flash-ng {
   box-shadow:
-    inset 0 0 0 10px var(--ng),
-    inset 0 0 0 11px var(--wood-dark),
-    0 3px 8px rgba(60, 35, 15, 0.25);
+    0 0 0 3px var(--ng),
+    0 6px 14px rgba(50, 28, 10, 0.35);
   animation: shake 0.3s;
 }
 @keyframes shake {
@@ -559,79 +560,28 @@ button {
     transform: translateX(4px);
   }
 }
-.ab-beam {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  background: linear-gradient(180deg, var(--wood-light), var(--wood));
-  z-index: 1;
-}
-.ab-rods {
-  display: flex;
-  position: relative;
-}
-.ab-rod {
-  position: relative;
-}
-.ab-stick {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: linear-gradient(90deg, #9a8a73, #d9cdb7, #9a8a73);
-}
-.ab-dot {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fff5dc;
-  z-index: 2;
-}
 .ab-bead {
-  position: absolute;
-  top: 0;
-  transition: transform 0.13s ease-out;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  transition: transform 0.11s cubic-bezier(0.2, 0.8, 0.3, 1);
+  cursor: pointer;
 }
-.ab-bead-shape {
-  position: absolute;
-  inset: 1px 0;
-  clip-path: polygon(0 50%, 22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%);
-  background: linear-gradient(180deg, #8c5a35 0%, #4a2a16 48%, #2a160b 52%, #4a2a16 100%);
-}
-.ab-bead.pressed .ab-bead-shape {
-  filter: brightness(1.35);
-}
-.ab-bead.hl {
-  filter: drop-shadow(0 0 3px #ffcf33) drop-shadow(0 0 2px #ffcf33);
+.ab-glow {
   animation: glow 0.9s ease-in-out infinite;
-}
-.ab-bead.hl .ab-bead-shape {
-  background: linear-gradient(180deg, #e0a040 0%, #b86d1c 48%, #8a4c0d 52%, #b86d1c 100%);
-}
-.ab-bead.target .ab-bead-shape {
-  background: linear-gradient(180deg, #ffd25a 0%, #e89b1c 48%, #c47a0b 52%, #e89b1c 100%);
 }
 @keyframes glow {
   50% {
-    filter: drop-shadow(0 0 7px #ffcf33) drop-shadow(0 0 3px #ffcf33);
+    opacity: 0.25;
   }
 }
 .ab-arrow {
-  position: relative;
-  color: #fff;
-  font-weight: 900;
-  font-size: 15px;
-  text-shadow: 0 0 3px #7a3c00;
+  fill: #fff;
+  stroke: #6b3500;
+  stroke-width: 3px;
+  paint-order: stroke;
   pointer-events: none;
 }
 .ab-places {
   display: flex;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .ab-places span {
   text-align: center;

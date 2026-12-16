@@ -367,6 +367,24 @@ export function Settings({ nav }: { nav: Nav }) {
       <Bar nav={nav} title="設定・使い方" />
       <div className="scroll">
         {toggle('効果音', 'sound', '珠の音・正解音')}
+        <div className="setting">
+          <div>
+            <div className="setting-label">珠の色</div>
+            <div className="setting-desc">樺（かば）＝こげ茶、柘植（つげ）＝黄色</div>
+          </div>
+          <div className="choice-opts">
+            {(
+              [
+                ['kaba', '樺'],
+                ['tsuge', '柘植'],
+              ] as const
+            ).map(([v, t]) => (
+              <button key={v} className={`chip ${prefs.beadStyle === v ? 'on' : ''}`} onClick={() => setPref('beadStyle', v)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
         {toggle('位の名前を表示', 'placeLabels', '盤の下に「一・十・百…」を出す')}
         {toggle('全レッスンを開放', 'unlockAll', 'テストに合格しなくても先のレッスンを選べる')}
 
@@ -374,7 +392,7 @@ export function Settings({ nav }: { nav: Nav }) {
           <h3>このアプリの進め方</h3>
           <p>各レッスンは ①説明 → ②お手本つき → ③練習 → ④合格テスト の順に進めます。テストで10問中9問正解すると次のレッスンが開きます。</p>
           <h3>珠の動かし方</h3>
-          <p>珠をタップすると動きます。離れている1珠をタップするとその珠まで梁に寄り、付いている1珠をタップするとその珠から下が離れます。5珠はタップで付いたり離れたりします。</p>
+          <p>珠を指で上下に弾く（スワイプする）と、本物のそろばんと同じように動きます。タップでも動かせます：離れている1珠をタップするとその珠まで梁に寄り、付いている1珠をタップするとその珠から下が離れます。5珠はタップで付いたり離れたりします。</p>
           <h3>iPhoneのホーム画面に追加</h3>
           <p>Safariでこのページを開き、共有ボタン（□↑）→「ホーム画面に追加」。アプリのように全画面で使え、オフラインでも動きます。学習の記録はこのiPhoneの中に保存されます。</p>
           <h3>実物のそろばんと一緒に</h3>

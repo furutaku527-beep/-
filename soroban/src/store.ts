@@ -20,8 +20,12 @@ export interface TechStat {
   ng: number
 }
 
+export type BeadStyle = 'kaba' | 'tsuge'
+
 interface Prefs {
   sound: boolean
+  /** 珠の材質（見た目） */
+  beadStyle: BeadStyle
   unlockAll: boolean
   /** 盤の下に位の名前を出す */
   placeLabels: boolean
@@ -60,7 +64,7 @@ export const useStore = create<Store>()(
     (set) => ({
       progress: {},
       tech: {},
-      prefs: { sound: true, unlockAll: false, placeLabels: true },
+      prefs: { sound: true, beadStyle: 'kaba', unlockAll: false, placeLabels: true },
       streakDays: [],
 
       markExplained: (id) =>
@@ -100,7 +104,15 @@ export const useStore = create<Store>()(
 
       resetAll: () => set({ progress: {}, tech: {}, streakDays: [] }),
     }),
-    { name: 'soroban-dojo', version: 1 },
+    {
+      name: 'soroban-dojo',
+      version: 1,
+      // 後から増えた設定項目に既定値を入れる
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Store>
+        return { ...current, ...p, prefs: { ...current.prefs, ...(p.prefs ?? {}) } }
+      },
+    },
   ),
 )
 

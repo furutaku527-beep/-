@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "wood": "node scripts/gen-wood.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

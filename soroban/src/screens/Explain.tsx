@@ -3,7 +3,7 @@ import { Abacus } from '../components/Abacus'
 import { DemoPlayer } from '../components/DemoPlayer'
 import { RichText } from '../components/RichText'
 import type { Lesson, Slide } from '../content/types'
-import { type Digits, type Part, digitsFromValue, emptyDigits, formatNumber, tapBead } from '../logic/board'
+import { type Digits, type Part, beadAction, digitsFromValue, emptyDigits, formatNumber } from '../logic/board'
 import { planCalc } from '../logic/planner'
 import { planOf } from '../logic/problems'
 import { playBead, unlockAudio } from '../sfx'
@@ -114,10 +114,11 @@ export function PlayBoard({ rods, unit }: { rods: number; unit: number }) {
   const [digits, setDigits] = useState<Digits>(emptyDigits(rods))
   const sound = useStore((s) => s.prefs.sound)
   const places = useStore((s) => s.prefs.placeLabels)
-  const onTap = (rod: number, part: Part, k: number) => {
+  const onTap = (rod: number, part: Part, k: number, dir?: 'up' | 'down') => {
     unlockAudio()
     const next = digits.slice()
-    next[rod] = tapBead(next[rod], part, k)
+    next[rod] = beadAction(next[rod], part, k, dir)
+    if (next[rod] === digits[rod]) return
     setDigits(next)
     if (sound) playBead()
   }

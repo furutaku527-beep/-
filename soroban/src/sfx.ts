@@ -87,12 +87,13 @@ export function playReset(): void {
   noise(c, 30, 2400, 0.05, 20)
 }
 
-/** 珠の音：「パチッ」 */
+/** 珠の音：木の珠どうしが当たる「パチッ」（硬い打撃音＋短い木の鳴り） */
 export function playBead(): void {
   const c = getCtx()
   if (!c) return
-  noise(c, 14, 2600, 0.12)
-  tone(c, 520, 30, 0.05, 380)
+  noise(c, 9, 4200, 0.16)
+  noise(c, 14, 1700, 0.09, 4)
+  tone(c, 1150, 26, 0.05, 820)
 }
 
 /** 正解：上昇する2音 */

@@ -84,6 +84,21 @@ export function tapBead(d: number, part: Part, k = 0): number {
   return digitOf(h, k < e ? k : k + 1)
 }
 
+/**
+ * 珠を上下に弾いたとき（スワイプ）の新しい数字。dir を省略するとタップ（tapBead）。
+ * - 5珠：下へ＝入れる、上へ＝払う
+ * - 1珠 k：上へ＝その珠まで入れる、下へ＝その珠から下を払う
+ * すでにその向きに寄っていれば変化なし。
+ */
+export function beadAction(d: number, part: Part, k: number, dir?: 'up' | 'down'): number {
+  if (!dir) return tapBead(d, part, k)
+  const h = heavenOf(d)
+  const e = earthOf(d)
+  if (part === 'h') return digitOf(dir === 'down' ? 1 : 0, e)
+  if (dir === 'up') return k < e ? d : digitOf(h, k + 1)
+  return k < e ? digitOf(h, k) : d
+}
+
 /** 珠の移動（1つの桁の5珠 or 1珠を from → to の状態にする） */
 export interface Move {
   rod: number
