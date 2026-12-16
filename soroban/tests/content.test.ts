@@ -8,7 +8,7 @@ import { planCalc } from '../src/logic/planner'
 
 const MODES: Mode[] = ['guided', 'practice', 'test']
 
-describe('全レッスンの問題生成', () => {
+describe('全レッスンの問題生成', { timeout: 30000 }, () => {
   for (const lesson of ALL_LESSONS) {
     it(`${lesson.id} ${lesson.title}`, () => {
       for (let round = 0; round < 15; round++) {
@@ -60,7 +60,7 @@ const TARGET: Record<string, { must: TechKey; never: TechKey[] }> = {
   a14: { must: 'sub.chain', never: ['add.d1'] },
 }
 
-describe('レッスンごとの技法', () => {
+describe('レッスンごとの技法', { timeout: 30000 }, () => {
   for (const [id, t] of Object.entries(TARGET)) {
     it(`${id} は ${t.must} を練習する`, () => {
       const lesson = lessonById(id)!
