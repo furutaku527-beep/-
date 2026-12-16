@@ -1,0 +1,395 @@
+import { useEffect, useState } from 'react'
+import { Keypad } from '../components/Keypad'
+import { ALL_TECHS } from '../content/courseA'
+import { type BoardSpec, formatNumber } from '../logic/board'
+import { genCalc, randNumber } from '../logic/generator'
+import type { Problem } from '../logic/problems'
+import { playNg, playOk, unlockAudio } from '../sfx'
+import { TECH_NAMES, useStore, weakTechs } from '../store'
+import type { Nav } from '../App'
+import { PlayBoard } from './Explain'
+import { Session } from './Session'
+
+const B9: BoardSpec = { rods: 9, unit: 0 }
+const B7: BoardSpec = { rods: 7, unit: 0 }
+
+function Bar({ nav, title, sub }: { nav: Nav; title: string; sub?: string }) {
+  return (
+    <header className="bar">
+      <button className="back" onClick={nav.back}>
+        ‹
+      </button>
+      <div className="bar-title">
+        {sub && <div className="bar-sub">{sub}</div>}
+        <div>{title}</div>
+      </div>
+      <div className="bar-right" />
+    </header>
+  )
+}
+
+function Choice<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { v: T; t: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div className="choice">
+      <div className="choice-label">{label}</div>
+      <div className="choice-opts">
+        {options.map((o) => (
+          <button key={String(o.v)} className={`chip ${o.v === value ? 'on' : ''}`} onClick={() => onChange(o.v)}>
+            {o.t}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── 自由にそろばん ─────────────────────────
+
+export function FreeBoard({ nav }: { nav: Nav }) {
+  return (
+    <div className="screen">
+      <Bar nav={nav} title="自由にそろばん" />
+      <div className="scroll">
+        <p className="tip">好きな数を置いたり、紙の問題を計算したりできます。上に盤面の数が表示されます。</p>
+        <PlayBoard rods={9} unit={0} />
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── フリー練習 ─────────────────────────
+
+export function FreePractice({ nav }: { nav: Nav }) {
+  const [digits, setDigits] = useState(1)
+  const [terms, setTerms] = useState(3)
+  const [ops, setOps] = useState<'add' | 'mix'>('add')
+  const [count, setCount] = useState(10)
+  const [run, setRun] = useState(0)
+  const [problems, setProblems] = useState<Problem[] | null>(null)
+
+  const start = () => {
+    const list: Problem[] = []
+    for (let i = 0; i < count; i++)
+      list.push(
+        genCalc(
+          {
+            terms: [terms, terms],
+            digits: [Math.max(1, digits - 1), digits],
+            firstDigits: [digits, digits],
+            ops,
+            allow: ALL_TECHS,
+          },
+          B9,
+        ),
+      )
+    setProblems(list)
+    setRun((r) => r + 1)
+  }
+
+  if (problems)
+    return (
+      <Session
+        key={run}
+        title={`${digits}桁・${terms}口・${ops === 'add' ? '足し算' : '加減算'}`}
+        spec={B9}
+        mode="practice"
+        problems={problems}
+        onRetry={start}
+        onExit={() => setProblems(null)}
+      />
+    )
+
+  return (
+    <div className="screen">
+      <Bar nav={nav} title="フリー練習" sub="自分で条件を決めて練習" />
+      <div className="scroll">
+        <Choice label="桁数" value={digits} onChange={setDigits} options={[1, 2, 3, 4].map((v) => ({ v, t: `${v}桁` }))} />
+        <Choice label="口数（数の個数）" value={terms} onChange={setTerms} options={[2, 3, 5, 7, 10].map((v) => ({ v, t: `${v}口` }))} />
+        <Choice
+          label="種類"
+          value={ops}
+          onChange={setOps}
+          options={[
+            { v: 'add', t: '足し算だけ' },
+            { v: 'mix', t: '足し算＋引き算' },
+          ]}
+        />
+        <Choice label="問題数" value={count} onChange={setCount} options={[5, 10, 20].map((v) => ({ v, t: `${v}問` }))} />
+        <button className="btn primary big" onClick={start}>
+          スタート
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── 苦手克服 ─────────────────────────
+
+export function Review({ nav }: { nav: Nav }) {
+  const tech = useStore((s) => s.tech)
+  const weak = weakTechs(tech)
+  const [run, setRun] = useState(0)
+  const [problems, setProblems] = useState<Problem[] | null>(null)
+
+  const start = () => {
+    const list: Problem[] = []
+    for (let i = 0; i < 10; i++) {
+      const sub = weak[i % weak.length].startsWith('sub')
+      const chain = weak[i % weak.length].endsWith('chain')
+      list.push(
+        genCalc(
+          {
+            terms: [2, 3],
+            digits: [1, 1],
+            firstDigits: chain ? [2, 3] : sub ? [2, 2] : [1, 2],
+            ops: sub ? 'sub' : 'add',
+            allow: ALL_TECHS,
+            require: [weak[i % weak.length]],
+          },
+          B7,
+        ),
+      )
+    }
+    setProblems(list)
+    setRun((r) => r + 1)
+  }
+
+  if (problems)
+    return (
+      <Session
+        key={run}
+        title="苦手克服"
+        spec={B7}
+        mode="practice"
+        problems={problems}
+        onRetry={start}
+        onExit={() => setProblems(null)}
+      />
+    )
+
+  const rows = Object.entries(tech)
+    .filter(([, s]) => s && s.ok + s.ng > 0)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+
+  return (
+    <div className="screen">
+      <Bar nav={nav} title="苦手克服" sub="間違えやすい技を集中練習" />
+      <div className="scroll">
+        {weak.length ? (
+          <>
+            <p className="tip">あなたが間違えやすい技：</p>
+            <ul className="weak-list">
+              {weak.map((k) => (
+                <li key={k}>{TECH_NAMES[k]}</li>
+              ))}
+            </ul>
+            <button className="btn primary big" onClick={start}>
+              この技を10問練習
+            </button>
+          </>
+        ) : (
+          <p className="tip">
+            まだ苦手な技は見つかっていません。足し算・引き算のレッスンを進めると、間違えやすい技をアプリが自動で記録して、ここで集中練習できるようになります。
+          </p>
+        )}
+        {rows.length > 0 && (
+          <table className="ctable stats">
+            <thead>
+              <tr>
+                <th>技</th>
+                <th>正解</th>
+                <th>ミス</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([k, s]) => (
+                <tr key={k}>
+                  <td>{TECH_NAMES[k as keyof typeof TECH_NAMES]}</td>
+                  <td>{s!.ok}</td>
+                  <td>{s!.ng}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── フラッシュ暗算 ─────────────────────────
+
+export function Flash({ nav }: { nav: Nav }) {
+  const [digits, setDigits] = useState(1)
+  const [terms, setTerms] = useState(3)
+  const [speed, setSpeed] = useState(1200)
+  const [phase, setPhase] = useState<'setup' | 'count' | 'show' | 'answer' | 'result'>('setup')
+  const [nums, setNums] = useState<number[]>([])
+  const [cur, setCur] = useState(-1)
+  const [visible, setVisible] = useState(false)
+  const [count, setCountdown] = useState(3)
+  const [input, setInput] = useState('')
+  const [ok, setOk] = useState(false)
+  const sound = useStore((s) => s.prefs.sound)
+
+  const start = () => {
+    unlockAudio()
+    const list = Array.from({ length: terms }, () => randNumber([digits, digits]))
+    setNums(list)
+    setCur(-1)
+    setInput('')
+    setCountdown(3)
+    setPhase('count')
+  }
+
+  useEffect(() => {
+    if (phase !== 'count') return
+    if (count === 0) {
+      setPhase('show')
+      setCur(0)
+      setVisible(true)
+      return
+    }
+    const t = setTimeout(() => setCountdown((c) => c - 1), 600)
+    return () => clearTimeout(t)
+  }, [phase, count])
+
+  useEffect(() => {
+    if (phase !== 'show') return
+    if (visible) {
+      const t = setTimeout(() => setVisible(false), speed * 0.8)
+      return () => clearTimeout(t)
+    }
+    const t = setTimeout(() => {
+      if (cur + 1 >= nums.length) setPhase('answer')
+      else {
+        setCur(cur + 1)
+        setVisible(true)
+      }
+    }, speed * 0.2)
+    return () => clearTimeout(t)
+  }, [phase, visible, cur, nums.length, speed])
+
+  const submit = () => {
+    const sum = nums.reduce((a, b) => a + b, 0)
+    const good = Number(input) === sum
+    setOk(good)
+    if (sound) (good ? playOk : playNg)()
+    setPhase('result')
+  }
+
+  if (phase === 'setup')
+    return (
+      <div className="screen">
+        <Bar nav={nav} title="フラッシュ暗算" sub="頭の中のそろばんで計算" />
+        <div className="scroll">
+          <p className="tip">
+            数字が次々に表示されます。頭の中にそろばんを思い浮かべて珠を動かし、合計を答えよう。最初は1桁・3口・ゆっくりから。
+          </p>
+          <Choice label="桁数" value={digits} onChange={setDigits} options={[1, 2, 3].map((v) => ({ v, t: `${v}桁` }))} />
+          <Choice label="口数" value={terms} onChange={setTerms} options={[3, 5, 7, 10].map((v) => ({ v, t: `${v}口` }))} />
+          <Choice
+            label="速さ（1つの数の表示時間）"
+            value={speed}
+            onChange={setSpeed}
+            options={[
+              { v: 2000, t: '2秒' },
+              { v: 1200, t: '1.2秒' },
+              { v: 800, t: '0.8秒' },
+              { v: 500, t: '0.5秒' },
+            ]}
+          />
+          <button className="btn primary big" onClick={start}>
+            スタート
+          </button>
+        </div>
+      </div>
+    )
+
+  return (
+    <div className="screen flash">
+      <Bar nav={{ ...nav, back: () => setPhase('setup') }} title="フラッシュ暗算" />
+      <div className="flash-stage">
+        {phase === 'count' && <div className="flash-count">{count || ''}</div>}
+        {phase === 'show' && <div className="flash-num">{visible ? formatNumber(nums[cur]) : ''}</div>}
+        {phase === 'answer' && <div className="flash-q">合計は？</div>}
+        {phase === 'result' && (
+          <div className={`flash-result ${ok ? 'ok' : 'ng'}`}>
+            <div className="fb-mark">{ok ? '⭕ 正解！' : '❌ ざんねん'}</div>
+            <div className="flash-list">
+              {nums.map((n) => formatNumber(n)).join(' ＋ ')} ＝ <strong>{formatNumber(nums.reduce((a, b) => a + b, 0))}</strong>
+            </div>
+          </div>
+        )}
+      </div>
+      {phase === 'answer' && <Keypad value={input} onChange={setInput} onSubmit={submit} />}
+      {phase === 'result' && (
+        <div className="result-buttons">
+          <button className="btn primary big" onClick={start}>
+            もう一回
+          </button>
+          <button className="btn big" onClick={() => setPhase('setup')}>
+            設定を変える
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ───────────────────────── 設定 ─────────────────────────
+
+export function Settings({ nav }: { nav: Nav }) {
+  const prefs = useStore((s) => s.prefs)
+  const setPref = useStore((s) => s.setPref)
+  const resetAll = useStore((s) => s.resetAll)
+  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'unlockAll', desc: string) => (
+    <label className="setting">
+      <div>
+        <div className="setting-label">{label}</div>
+        <div className="setting-desc">{desc}</div>
+      </div>
+      <input type="checkbox" checked={prefs[k]} onChange={(e) => setPref(k, e.target.checked)} />
+    </label>
+  )
+  return (
+    <div className="screen">
+      <Bar nav={nav} title="設定・使い方" />
+      <div className="scroll">
+        {toggle('効果音', 'sound', '珠の音・正解音')}
+        {toggle('位の名前を表示', 'placeLabels', '盤の下に「一・十・百…」を出す')}
+        {toggle('全レッスンを開放', 'unlockAll', 'テストに合格しなくても先のレッスンを選べる')}
+
+        <div className="help">
+          <h3>このアプリの進め方</h3>
+          <p>各レッスンは ①説明 → ②お手本つき → ③練習 → ④合格テスト の順に進めます。テストで10問中9問正解すると次のレッスンが開きます。</p>
+          <h3>珠の動かし方</h3>
+          <p>珠をタップすると動きます。離れている1珠をタップするとその珠まで梁に寄り、付いている1珠をタップするとその珠から下が離れます。5珠はタップで付いたり離れたりします。</p>
+          <h3>iPhoneのホーム画面に追加</h3>
+          <p>Safariでこのページを開き、共有ボタン（□↑）→「ホーム画面に追加」。アプリのように全画面で使え、オフラインでも動きます。学習の記録はこのiPhoneの中に保存されます。</p>
+          <h3>実物のそろばんと一緒に</h3>
+          <p>実物のそろばんがあれば、アプリのお手本と同じ指使いで弾くと上達がぐっと速くなります。</p>
+        </div>
+
+        <button
+          className="btn danger"
+          onClick={() => {
+            if (confirm('学習の記録（合格・星・苦手データ）をすべて消します。よろしいですか？')) resetAll()
+          }}
+        >
+          記録をリセット
+        </button>
+      </div>
+    </div>
+  )
+}

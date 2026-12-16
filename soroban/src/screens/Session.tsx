@@ -1,0 +1,555 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Abacus } from '../components/Abacus'
+import { DemoPlayer } from '../components/DemoPlayer'
+import { Keypad } from '../components/Keypad'
+import type { Mode } from '../content/types'
+import {
+  type BoardSpec,
+  type Digits,
+  type Move,
+  type Part,
+  earthOf,
+  emptyDigits,
+  formatNumber,
+  heavenOf,
+  sameDigits,
+  tapBead,
+} from '../logic/board'
+import { type Plan, planStates, techKeysOf } from '../logic/planner'
+import {
+  type Problem,
+  answerText,
+  checkBoard,
+  expectedDigits,
+  numericAnswer,
+  planOf,
+  problemText,
+  usesBoard,
+} from '../logic/problems'
+import { playBead, playNg, playOk, unlockAudio } from '../sfx'
+import { useStore } from '../store'
+
+export interface SessionResult {
+  score: number
+  total: number
+  timeMs: number
+  stars: number
+  passed: boolean
+}
+
+interface Props {
+  title: string
+  spec: BoardSpec
+  mode: Mode
+  problems: Problem[]
+  /** テストの合格ライン */
+  pass?: number
+  targetSec?: number
+  onRecord?: (r: SessionResult) => void
+  onRetry: () => void
+  onExit: () => void
+  onNext?: () => void
+  nextLabel?: string
+}
+
+const MODE_LABEL: Record<Mode, string> = {
+  guided: 'お手本つき',
+  practice: '練習',
+  test: '合格テスト',
+}
+
+function fmtTime(ms: number): string {
+  const s = Math.floor(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function Session(props: Props) {
+  const { spec, mode, problems } = props
+  const sound = useStore((s) => s.prefs.sound)
+  const places = useStore((s) => s.prefs.placeLabels)
+  const recordTech = useStore((s) => s.recordTech)
+
+  const [idx, setIdx] = useState(0)
+  const [results, setResults] = useState<boolean[]>([])
+  const [done, setDone] = useState(false)
+  const startRef = useRef(Date.now())
+  const [endMs, setEndMs] = useState(0)
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    if (mode !== 'test' || done) return
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [mode, done])
+
+  const problem = problems[idx]
+
+  const finish = (res: boolean[]) => {
+    const timeMs = Date.now() - startRef.current
+    const score = res.filter(Boolean).length
+    const total = problems.length
+    const passed = mode === 'test' ? score >= (props.pass ?? total) : true
+    let stars = 0
+    if (mode === 'test' && passed) {
+      stars = 1
+      if (score === total) stars = 2
+      if (score === total && props.targetSec && timeMs <= props.targetSec * 1000) stars = 3
+    }
+    setEndMs(timeMs)
+    setDone(true)
+    props.onRecord?.({ score, total, timeMs, stars, passed })
+  }
+
+  const resultsRef = useRef<boolean[]>([])
+  const onAnswered = (ok: boolean) => {
+    if (resultsRef.current.length > idx) return
+    resultsRef.current = [...resultsRef.current, ok]
+    setResults(resultsRef.current)
+  }
+
+  const next = () => {
+    if (done) return
+    if (idx + 1 >= problems.length) finish(resultsRef.current)
+    else setIdx(idx + 1)
+  }
+
+  if (done) {
+    const score = results.filter(Boolean).length
+    return (
+      <ResultView
+        {...props}
+        score={score}
+        total={problems.length}
+        timeMs={endMs}
+        results={results}
+      />
+    )
+  }
+
+  return (
+    <div className="screen session">
+      <header className="bar">
+        <button className="back" onClick={props.onExit}>
+          ✕
+        </button>
+        <div className="bar-title">
+          <div className="bar-sub">{MODE_LABEL[mode]}</div>
+          <div>{props.title}</div>
+        </div>
+        <div className="bar-right">
+          {idx + 1}/{problems.length}
+          {mode === 'test' && <div className="timer">{fmtTime(now - startRef.current)}</div>}
+        </div>
+      </header>
+      <div className="progress-dots">
+        {problems.map((_, i) => (
+          <span
+            key={i}
+            className={i < results.length ? (results[i] ? 'ok' : 'ng') : i === idx ? 'cur' : ''}
+          />
+        ))}
+      </div>
+      <ProblemView
+        key={idx}
+        problem={problem}
+        spec={spec}
+        mode={mode}
+        sound={sound}
+        places={places}
+        isLast={idx + 1 >= problems.length}
+        onAnswered={(ok, plan) => {
+          onAnswered(ok)
+          if (plan && problem.kind === 'calc') recordTech(techKeysOf(plan), ok)
+        }}
+        onNext={next}
+      />
+    </div>
+  )
+}
+
+// ───────────────────────── 1問分 ─────────────────────────
+
+/** 画面の高さに合わせて盤の大きさを決める（テンキーと一緒に収まるように） */
+function rodLimit(spec: BoardSpec, board: boolean): number {
+  const h = typeof window === 'undefined' ? 800 : window.innerHeight
+  let max = spec.rods <= 5 ? 66 : 56
+  if (!board) max = Math.min(max, h < 760 ? 40 : 50)
+  else if (h < 700) max = Math.min(max, 54)
+  return max
+}
+
+interface PVProps {
+  problem: Problem
+  spec: BoardSpec
+  mode: Mode
+  sound: boolean
+  places: boolean
+  isLast: boolean
+  onAnswered: (ok: boolean, plan: Plan | null) => void
+  onNext: () => void
+}
+
+function ProblemView({ problem, spec, mode, sound, places, isLast, onAnswered, onNext }: PVProps) {
+  const board = usesBoard(problem)
+  const plan = useMemo(() => planOf(problem, spec), [problem, spec])
+  const initial = useMemo<Digits>(
+    () => (problem.kind === 'read' ? expectedDigits(problem, spec) : emptyDigits(spec.rods)),
+    [problem, spec],
+  )
+  const guided = mode === 'guided' && board && !!plan
+
+  const [digits, setDigits] = useState<Digits>(initial)
+  const [input, setInput] = useState('')
+  const [feedback, setFeedback] = useState<null | { ok: boolean }>(null)
+  const [answered, setAnswered] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [flash, setFlash] = useState<'ok' | 'ng' | null>(null)
+  const [hintOn, setHintOn] = useState(false)
+  const [demo, setDemo] = useState(false)
+  // お手本つきモードの進行
+  const [si, setSi] = useState(0)
+  const [mi, setMi] = useState(0)
+  // 「次へ」の二重実行（テストの自動送り＋ボタン）を防ぐ
+  const nexted = useRef(false)
+  const goNext = () => {
+    if (nexted.current) return
+    nexted.current = true
+    onNext()
+  }
+
+  useEffect(() => {
+    if (!flash) return
+    const t = setTimeout(() => setFlash(null), 450)
+    return () => clearTimeout(t)
+  }, [flash])
+
+  const steps = plan?.steps ?? []
+  const step = guided ? steps[si] : undefined
+  const gMove = step?.moves[mi]
+
+  const answer = (ok: boolean) => {
+    if (!answered) {
+      setAnswered(true)
+      onAnswered(ok, plan)
+    }
+    setFeedback({ ok })
+    setFlash(ok ? 'ok' : 'ng')
+    if (sound) (ok ? playOk : playNg)()
+  }
+
+  // お手本つき：次のステップへ
+  const advanceGuided = (nextSi: number, nextMi: number) => {
+    let s = nextSi
+    let m = nextMi
+    if (s < steps.length && m >= steps[s].moves.length && steps[s].moves.length > 0) {
+      s += 1
+      m = 0
+    }
+    setSi(s)
+    setMi(m)
+    if (s >= steps.length) answer(true)
+  }
+
+  const onTap = (rod: number, part: Part, k: number) => {
+    unlockAudio()
+    if (feedback) return
+    const cur = digits[rod]
+    const nd = tapBead(cur, part, k)
+    if (nd === cur) return
+    if (guided) {
+      if (!gMove) return
+      const curVal = part === 'h' ? heavenOf(cur) : earthOf(cur)
+      const newVal = part === 'h' ? heavenOf(nd) : earthOf(nd)
+      if (rod === gMove.rod && part === gMove.part) {
+        const towards =
+          (gMove.to > curVal && newVal > curVal && newVal <= gMove.to) ||
+          (gMove.to < curVal && newVal < curVal && newVal >= gMove.to)
+        if (towards) {
+          const nextDigits = digits.slice()
+          nextDigits[rod] = nd
+          setDigits(nextDigits)
+          setMessage(null)
+          if (sound) playBead()
+          if (newVal === gMove.to) advanceGuided(si, mi + 1)
+          return
+        }
+      }
+      setMessage('そこじゃないよ！ 光っている珠を動かそう')
+      setFlash('ng')
+      if (sound) playNg()
+      return
+    }
+    const nextDigits = digits.slice()
+    nextDigits[rod] = nd
+    setDigits(nextDigits)
+    if (sound) playBead()
+  }
+
+  // 練習モードのヒント（今の盤面からお手本の続きを探す）
+  const hint = useMemo((): { move: Move | null; text: string } | null => {
+    if (!hintOn || !plan || feedback) return null
+    const states = planStates(plan)
+    const j = states.findIndex((s) => sameDigits(s.digits, digits))
+    if (j === states.length - 1) return { move: null, text: '盤面は正解の形になっています。「答え合わせ」を押そう！' }
+    if (j < 0)
+      return {
+        move: null,
+        text: '途中の珠がお手本とずれています。「ご破算」してやり直すか、「お手本」を見よう',
+      }
+    const st = states[j]
+    const s = plan.steps[st.step]
+    return { move: s.moves[st.move], text: `${s.head}\n${s.caption}` }
+  }, [hintOn, plan, digits, feedback])
+
+  const check = () => {
+    unlockAudio()
+    const ok = board ? checkBoard(problem, spec, digits) : Number(input) === numericAnswer(problem)
+    answer(ok)
+    if (ok && mode === 'test') setTimeout(goNext, 650)
+  }
+
+  const retry = () => {
+    setDigits(initial)
+    setInput('')
+    setFeedback(null)
+    setHintOn(false)
+    setMessage(null)
+    setSi(0)
+    setMi(0)
+  }
+
+  // 表示する案内の珠
+  let shownHint: Move | null = null
+  if (guided && gMove && !feedback) {
+    const cur = digits[gMove.rod]
+    shownHint = { ...gMove, from: gMove.part === 'h' ? heavenOf(cur) : earthOf(cur) }
+  } else if (hint?.move) {
+    const cur = digits[hint.move.rod]
+    shownHint = { ...hint.move, from: hint.move.part === 'h' ? heavenOf(cur) : earthOf(cur) }
+  }
+
+  const termIdx = guided ? step?.term : undefined
+
+  return (
+    <div className="pv">
+      <div className="pv-problem">
+        {problem.kind === 'calc' ? (
+          <div className="terms">
+            {problem.terms.map((t, i) => (
+              <span key={i} className={`term ${termIdx === i ? 'cur' : ''}`}>
+                {i === 0 ? '' : t >= 0 ? '＋' : '−'}
+                {formatNumber(Math.abs(t))}
+              </span>
+            ))}
+            <span className="term eq">＝？</span>
+          </div>
+        ) : (
+          <div className="pv-text">{problemText(problem)}</div>
+        )}
+        {problem.kind === 'quiz' && mode === 'guided' && problem.note && (
+          <div className="pv-note">ヒント：{problem.note}</div>
+        )}
+      </div>
+
+      {problem.kind !== 'quiz' && (
+        <Abacus
+          digits={digits}
+          spec={spec}
+          onTap={board && !feedback ? onTap : undefined}
+          hint={shownHint}
+          flash={flash}
+          showPlaces={places}
+          maxRod={rodLimit(spec, board)}
+        />
+      )}
+
+      {/* 説明・メッセージ */}
+      <div className="pv-guide">
+        {guided && step && !feedback && (
+          <div className="guide-box">
+            <div className="guide-head">{step.head}</div>
+            {step.caption.split('\n').map((l, i) => (
+              <div key={i} className="guide-line">
+                {l}
+              </div>
+            ))}
+            {step.moves.length === 0 && (
+              <button className="btn primary small" onClick={() => advanceGuided(si + 1, 0)}>
+                わかった
+              </button>
+            )}
+          </div>
+        )}
+        {hint && !feedback && (
+          <div className="guide-box hint">
+            {hint.text.split('\n').map((l, i) => (
+              <div key={i} className={i === 0 ? 'guide-head' : 'guide-line'}>
+                {l}
+              </div>
+            ))}
+          </div>
+        )}
+        {message && !feedback && <div className="pv-msg">{message}</div>}
+      </div>
+
+      {feedback ? (
+        <div className={`feedback ${feedback.ok ? 'ok' : 'ng'}`}>
+          <div className="fb-mark">{feedback.ok ? '⭕ 正解！' : '❌ ざんねん'}</div>
+          {!feedback.ok && (
+            <div className="fb-answer">
+              正しい答え：<strong>{answerText(problem, spec)}</strong>
+              {problem.kind === 'quiz' && problem.note && <div className="fb-note">{problem.note}</div>}
+            </div>
+          )}
+          <div className="fb-buttons">
+            {!feedback.ok && plan && (
+              <button className="btn" onClick={() => setDemo(true)}>
+                お手本を見る
+              </button>
+            )}
+            {!feedback.ok && mode !== 'test' && (
+              <button className="btn" onClick={retry}>
+                もう一度
+              </button>
+            )}
+            {feedback.ok && guided && plan && (
+              <button className="btn" onClick={() => setDemo(true)}>
+                お手本をもう一度
+              </button>
+            )}
+            <button className="btn primary" onClick={goNext}>
+              {isLast ? '結果を見る' : '次へ'}
+            </button>
+          </div>
+        </div>
+      ) : board ? (
+        !guided && (
+          <div className="pv-controls">
+            <button
+              className="btn"
+              onClick={() => {
+                setDigits(initial)
+                if (sound) playBead()
+              }}
+            >
+              ご破算
+            </button>
+            {mode === 'practice' && plan && (
+              <button className={`btn ${hintOn ? 'on' : ''}`} onClick={() => setHintOn((h) => !h)}>
+                💡 ヒント
+              </button>
+            )}
+            <button className="btn primary" onClick={check}>
+              答え合わせ
+            </button>
+          </div>
+        )
+      ) : (
+        <Keypad value={input} onChange={setInput} onSubmit={check} />
+      )}
+
+      {demo && plan && (
+        <div className="modal" onClick={() => setDemo(false)}>
+          <div className="modal-body" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-title">
+              お手本：{problemText(problem)}
+              <button className="modal-close" onClick={() => setDemo(false)}>
+                ✕
+              </button>
+            </div>
+            <DemoPlayer
+              plan={plan}
+              spec={spec}
+              autoPlay
+              terms={
+                problem.kind === 'calc'
+                  ? problem.terms.map((t, i) => `${i === 0 ? '' : t >= 0 ? '＋' : '−'}${formatNumber(Math.abs(t))}`)
+                  : undefined
+              }
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ───────────────────────── 結果 ─────────────────────────
+
+function ResultView(props: Props & { score: number; total: number; timeMs: number; results: boolean[] }) {
+  const { mode, score, total, timeMs, results, problems, spec } = props
+  const pass = props.pass ?? total
+  const passed = mode === 'test' ? score >= pass : true
+  let stars = 0
+  if (mode === 'test' && passed) {
+    stars = 1
+    if (score === total) stars = 2
+    if (score === total && props.targetSec && timeMs <= props.targetSec * 1000) stars = 3
+  }
+  return (
+    <div className="screen result">
+      <div className="result-card">
+        <div className="result-mode">{MODE_LABEL[mode]}</div>
+        <div className="result-title">{props.title}</div>
+        <div className="result-score">
+          {score}
+          <span>/{total}</span>
+        </div>
+        <div className="result-time">タイム {fmtTime(timeMs)}</div>
+        {mode === 'test' && (
+          <>
+            <div className="result-stars">
+              {[1, 2, 3].map((i) => (
+                <span key={i} className={i <= stars ? 'on' : ''}>
+                  ★
+                </span>
+              ))}
+            </div>
+            <div className={`result-msg ${passed ? 'ok' : 'ng'}`}>
+              {passed
+                ? '🎉 合格！次のレッスンに進めます'
+                : score >= pass - 2
+                  ? `あと少し！合格は${pass}問以上です`
+                  : `合格は${pass}問以上。練習でもう少し慣れてから再挑戦しよう`}
+            </div>
+            {passed && stars < 3 && (
+              <div className="result-tip">
+                {stars < 2
+                  ? '全問正解で★2つ'
+                  : `目標タイム ${fmtTime((props.targetSec ?? 0) * 1000)} 以内で★3つ`}
+              </div>
+            )}
+            {!passed && <div className="result-tip">間違えた問題は「練習」の💡ヒントやお手本で確認しよう</div>}
+          </>
+        )}
+        {mode !== 'test' && (
+          <div className="result-msg ok">
+            {score === total ? 'パーフェクト！' : score >= total * 0.7 ? 'いい調子！' : 'くり返すほど上手くなるよ'}
+          </div>
+        )}
+      </div>
+      <div className="result-list">
+        {problems.map((p, i) => (
+          <div key={i} className={`result-row ${results[i] ? 'ok' : 'ng'}`}>
+            <span className="rr-mark">{results[i] ? '⭕' : '❌'}</span>
+            <span className="rr-q">{p.kind === 'read' ? '読む問題' : problemText(p)}</span>
+            <span className="rr-a">{answerText(p, spec)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="result-buttons">
+        {props.onNext && (mode !== 'test' || passed) && (
+          <button className="btn primary big" onClick={props.onNext}>
+            {props.nextLabel ?? '次へ進む'}
+          </button>
+        )}
+        <button className="btn big" onClick={props.onRetry}>
+          もう一度
+        </button>
+        <button className="btn big" onClick={props.onExit}>
+          もどる
+        </button>
+      </div>
+    </div>
+  )
+}
