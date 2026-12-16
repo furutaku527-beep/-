@@ -33,6 +33,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             kachikachi/package-lock.json
+            soroban/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -58,6 +59,26 @@ jobs:
         run: |
           mkdir -p dist/kachikachi
           cp -r kachikachi/dist/. dist/kachikachi/
+
+      - name: Install soroban dependencies
+        run: npm ci
+        working-directory: soroban
+
+      - name: Test soroban
+        run: npm test
+        working-directory: soroban
+
+      - name: Build soroban
+        run: npm run build
+        working-directory: soroban
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/soroban/
+
+      # そろばん道場を /soroban/ 配下に同居させる
+      - name: Merge soroban into dist
+        run: |
+          mkdir -p dist/soroban
+          cp -r soroban/dist/. dist/soroban/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

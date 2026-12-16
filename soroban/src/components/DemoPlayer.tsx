@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useState } from 'react'
+import { type BoardSpec, type Digits, type Move, applyMove, earthOf, heavenOf } from '../logic/board'
+import type { Plan } from '../logic/planner'
+import { playBead } from '../sfx'
+import { useStore } from '../store'
+import { Abacus } from './Abacus'
+
+interface Frame {
+  step: number
+  move: Move | null
+  last: boolean
+}
+
+interface Props {
+  plan: Plan
+  spec: BoardSpec
+  /** 見取り算の各口（表示用） */
+  terms?: string[]
+  autoPlay?: boolean
+  onDone?: () => void
+}
+
+/** お手本の自動再生（光る珠 → 動く、をステップごとに説明つきで見せる） */
+export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
+  const sound = useStore((s) => s.prefs.sound)
+  const places = useStore((s) => s.prefs.placeLabels)
+  const frames = useMemo<Frame[]>(() => {
+    const out: Frame[] = []
+    plan.steps.forEach((s, si) => {
+      if (!s.moves.length) out.push({ step: si, move: null, last: true })
+      else s.moves.forEach((m, mi) => out.push({ step: si, move: m, last: mi === s.moves.length - 1 }))
+    })
+    return out
+  }, [plan])
+
+  const [digits, setDigits] = useState<Digits>(plan.start)
+  const [i, setI] = useState(0)
+  const [stage, setStage] = useState<'hint' | 'done'>('hint')
+  const [playing, setPlaying] = useState(!!autoPlay)
+
+  const reset = () => {
+    setDigits(plan.start)
+    setI(0)
+    setStage('hint')
+  }
+
+  useEffect(() => {
+    setDigits(plan.start)
+    setI(0)
+    setStage('hint')
+    setPlaying(!!autoPlay)
+  }, [plan, autoPlay])
+
+  const finished = i >= frames.length
+  const frame = frames[Math.min(i, frames.length - 1)]
+
+  const advance = () => {
+    if (finished) return
+    const f = frames[i]
+    if (f.move) {
+      setDigits((d) => applyMove(d, f.move!))
+      if (sound) playBead()
+    }
+    setStage('done')
+  }
+
+  useEffect(() => {
+    if (!playing) return
+    if (finished) {
+      setPlaying(false)
+      onDone?.()
+      return
+    }
+    const f = frames[i]
+    let t: ReturnType<typeof setTimeout>
+    if (stage === 'hint') {
+      t = setTimeout(advance, f.move ? 650 : 2200)
+    } else {
+      t = setTimeout(
+        () => {
+          setI((x) => x + 1)
+          setStage('hint')
+        },
+        f.last ? 900 : 350,
+      )
+    }
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, i, stage, finished])
+
+  /** 1ステップ（説明1つ分）まとめて進める */
+  const stepOnce = () => {
+    setPlaying(false)
+    if (finished) return
+    let d = digits
+    let k = i
+    const s = frames[k].step
+    while (k < frames.length && frames[k].step === s) {
+      const m = frames[k].move
+      if (m) d = applyMove(d, m)
+      k++
+    }
+    if (sound) playBead()
+    setDigits(d)
+    setI(k)
+    setStage('hint')
+  }
+
+  const step = plan.steps[frame?.step ?? 0]
+  let hint: Move | null = null
+  if (!finished && stage === 'hint' && frame?.move) {
+    const cur = digits[frame.move.rod]
+    hint = { ...frame.move, from: frame.move.part === 'h' ? heavenOf(cur) : earthOf(cur) }
+  }
+
+  return (
+    <div className="demo">
+      {terms && (
+        <div className="demo-terms">
+          {terms.map((t, k) => (
+            <span key={k} className={!finished && step?.term === k ? 'cur' : ''}>
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+      <Abacus digits={digits} spec={spec} hint={hint} showPlaces={places} showValue />
+      <div className="demo-caption">
+        {finished ? (
+          <div className="demo-head">おしまい！</div>
+        ) : (
+          step && (
+            <>
+              <div className="demo-head">{step.head}</div>
+              {step.caption.split('\n').map((l, k) => (
+                <div key={k} className="demo-line">
+                  {l}
+                </div>
+              ))}
+            </>
+          )
+        )}
+      </div>
+      <div className="demo-controls">
+        <button className="btn small" onClick={reset}>
+          ⟲ 最初
+        </button>
+        {finished ? (
+          <button
+            className="btn small primary"
+            onClick={() => {
+              reset()
+              setPlaying(true)
+            }}
+          >
+            ▶ もう一度
+          </button>
+        ) : (
+          <button className="btn small primary" onClick={() => setPlaying((p) => !p)}>
+            {playing ? '⏸ 止める' : '▶ 再生'}
+          </button>
+        )}
+        <button className="btn small" onClick={stepOnce} disabled={finished}>
+          ⏭ 進む
+        </button>
+      </div>
+    </div>
+  )
+}
