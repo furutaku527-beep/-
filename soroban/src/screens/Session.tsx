@@ -3,6 +3,7 @@ import { Abacus } from '../components/Abacus'
 import { DemoPlayer } from '../components/DemoPlayer'
 import { Keypad } from '../components/Keypad'
 import { useTapGuard } from '../components/useTapGuard'
+import { useViewport } from '../components/useViewport'
 import type { Mode } from '../content/types'
 import {
   type BoardSpec,
@@ -172,9 +173,8 @@ export function Session(props: Props) {
 // ───────────────────────── 1問分 ─────────────────────────
 
 /** 画面の高さに合わせて盤の大きさを決める（テンキーと一緒に収まるように） */
-function rodLimit(spec: BoardSpec, board: boolean): number {
-  const h = typeof window === 'undefined' ? 800 : window.innerHeight
-  let max = spec.rods <= 5 ? 66 : 56
+function rodLimit(spec: BoardSpec, board: boolean, h: number): number {
+  let max = spec.rods <= 6 ? 66 : 56
   if (!board) max = Math.min(max, h < 760 ? 40 : 50)
   else if (h < 700) max = Math.min(max, 54)
   return max
@@ -194,10 +194,26 @@ interface PVProps {
   keypad?: boolean
   /** 模擬検定：この問題をとばす */
   onSkip?: () => void
+  /** 横画面で、上に別の帯（模擬検定のボタンなど）がある分の高さ */
+  reserveH?: number
 }
 
-export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext, blind, keypad, onSkip }: PVProps) {
+export function ProblemView({
+  problem,
+  spec,
+  mode,
+  places,
+  isLast,
+  onAnswered,
+  onNext,
+  blind,
+  keypad,
+  onSkip,
+  reserveH = 0,
+}: PVProps) {
   const board = usesBoard(problem) && !keypad
+  const vp = useViewport()
+  const showsBoard = problem.kind !== 'quiz' && (board || problem.kind === 'read')
   const plan = useMemo(() => planOf(problem, spec), [problem, spec])
   const initial = useMemo<Digits>(
     () => (problem.kind === 'read' ? expectedDigits(problem, spec) : emptyDigits(spec.rods)),
@@ -359,7 +375,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
   const showGuide = !feedback && ((guided && !!step) || !!hint || !!message)
 
   return (
-    <div className="pv">
+    <div className={`pv ${showsBoard ? '' : 'no-board'}`}>
       <div className="pv-problem">
         {problem.kind === 'calc' && keypad ? (
           // 数字で答えるときは検定の用紙のようにたて書き
@@ -373,7 +389,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
             ))}
           </div>
         ) : problem.kind === 'calc' ? (
-          <div className="terms">
+          <div className={`terms ${problem.terms.length >= 8 ? 'many' : ''}`}>
             {problem.terms.map((t, i) => (
               <span key={i} className={`term ${termIdx === i ? 'cur' : ''}`}>
                 {i === 0 ? '' : t >= 0 ? '＋' : '−'}
@@ -399,7 +415,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
         )}
       </div>
 
-      {problem.kind !== 'quiz' && (board || problem.kind === 'read') && (
+      {showsBoard && (
         <Abacus
           digits={digits}
           spec={spec}
@@ -407,7 +423,8 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
           hint={shownHint}
           flash={flash}
           showPlaces={places}
-          maxRod={rodLimit(spec, board)}
+          maxRod={vp.landscape ? 84 : rodLimit(spec, board, vp.h)}
+          maxHeight={vp.landscape ? vp.h - 74 - reserveH : undefined}
         />
       )}
 
@@ -478,7 +495,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
           </div>
         )
       ) : (
-        <>
+        <div className="pv-input">
           {onSkip && (
             <div className="pv-skip">
               <button className="btn small" onClick={guard(onSkip)}>
@@ -487,7 +504,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
             </div>
           )}
           <Keypad value={input} onChange={guard(setInput)} onSubmit={guard(check)} />
-        </>
+        </div>
       )}
 
       {/* 説明・メッセージ */}

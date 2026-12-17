@@ -369,6 +369,7 @@ function ExamRun({
         onAnswered={onAnswered}
         onNext={onNext}
         onSkip={onSkip}
+        reserveH={40}
       />
       {showList && (
         <div className="modal" onClick={() => setShowList(false)}>

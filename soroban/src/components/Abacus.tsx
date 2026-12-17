@@ -29,6 +29,8 @@ interface Props {
   showValue?: boolean
   /** 1本の桁の最大幅(px) */
   maxRod?: number
+  /** 盤（位の名前・指の案内・数の表示を含む）の高さの上限(px)。横画面で使う */
+  maxHeight?: number
 }
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -98,7 +100,7 @@ interface Drag {
   id: number
 }
 
-export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue, maxRod = 62 }: Props) {
+export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue, maxRod = 62, maxHeight }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const beadStyle: BeadStyle = useStore((s) => s.prefs.beadStyle) ?? 'kaba'
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -106,7 +108,11 @@ export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue
 
   // ── 寸法（px）──
   const usable = Math.max(0, width - 4)
-  const p = width ? Math.min(maxRod, Math.floor(usable / (spec.rods + 0.7))) : 0 // 桁の間隔
+  // 盤の高さは桁の間隔のおよそ5倍。位の名前・指の案内・数の表示の分を引いて高さからも上限を決める
+  // 指の案内は出たり消えたりするので、いつもその分を空けておく（盤の大きさが変わらないように）
+  const extraH = (showPlaces ? 20 : 0) + 22 + (showValue ? 34 : 0)
+  const byHeight = maxHeight ? Math.floor((maxHeight - extraH) / 5.05) : Infinity
+  const p = width ? Math.max(18, Math.min(maxRod, byHeight, Math.floor(usable / (spec.rods + 0.7)))) : 0 // 桁の間隔
   const side = Math.round(p * 0.35)
   const rail = Math.round(p * 0.36)
   const bw = p * 0.95

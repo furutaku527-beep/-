@@ -3,6 +3,7 @@ import { type BoardSpec, type Digits, type Move, applyMove, earthOf, heavenOf } 
 import type { Plan } from '../logic/planner'
 import { playBeadChange } from '../sfx'
 import { useStore } from '../store'
+import { useViewport } from './useViewport'
 import { Abacus } from './Abacus'
 
 interface Frame {
@@ -22,6 +23,7 @@ interface Props {
 
 /** お手本の自動再生（光る珠 → 動く、をステップごとに説明つきで見せる） */
 export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
+  const vp = useViewport()
   const places = useStore((s) => s.prefs.placeLabels)
   const frames = useMemo<Frame[]>(() => {
     const out: Frame[] = []
@@ -128,7 +130,15 @@ export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
           ))}
         </div>
       )}
-      <Abacus digits={digits} spec={spec} hint={hint} showPlaces={places} showValue />
+      <Abacus
+        digits={digits}
+        spec={spec}
+        hint={hint}
+        showPlaces={places}
+        showValue
+        maxHeight={vp.landscape ? vp.h - (terms ? 150 : 120) : undefined}
+        maxRod={vp.landscape ? 80 : undefined}
+      />
       <div className="demo-caption">
         {finished ? (
           <div className="demo-head">おしまい！</div>
