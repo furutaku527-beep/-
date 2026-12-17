@@ -1467,3 +1467,6 @@ button {
 .pv-text .eq.ans {
   display: inline-block;
 }
+.fb-note.center {
+  text-align: center;
+}

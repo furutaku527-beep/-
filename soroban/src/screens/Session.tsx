@@ -238,9 +238,12 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
   const step = guided ? steps[si] : undefined
   const gMove = step?.moves[mi]
 
+  // 最初の答え（テストの採点はこれで決まる）
+  const [firstOk, setFirstOk] = useState<boolean | null>(null)
   const answer = (ok: boolean) => {
     if (!answered) {
       setAnswered(true)
+      setFirstOk(ok)
       onAnswered(ok, plan)
     }
     setFeedback({ ok })
@@ -412,6 +415,13 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
       {feedback ? (
         <div className={`feedback ${feedback.ok ? 'ok' : 'ng'}`}>
           <div className="fb-mark">{feedback.ok ? '⭕ 正解！' : '❌ ざんねん'}</div>
+          {mode === 'test' && firstOk === false && (
+            <div className="fb-note center">
+              {feedback.ok
+                ? '解き直しで正解！（テストの採点は×のままです）'
+                : '「もう一度」で同じ問題を解き直せます（テストの採点は×のまま）'}
+            </div>
+          )}
           {!feedback.ok && (
             <div className="fb-answer">
               正しい答え：<strong>{answerText(problem, spec)}</strong>
@@ -424,7 +434,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
                 お手本を見る
               </button>
             )}
-            {!feedback.ok && mode !== 'test' && (
+            {!feedback.ok && (
               <button className="btn" onClick={guard(retry)}>
                 もう一度
               </button>
