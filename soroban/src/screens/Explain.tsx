@@ -8,6 +8,7 @@ import { planCalc } from '../logic/planner'
 import { planOf } from '../logic/problems'
 import { playBeadChange, playClear, unlockAudio } from '../sfx'
 import { useStore } from '../store'
+import { useTapGuard } from '../components/useTapGuard'
 import type { Nav } from '../App'
 
 export function Explain({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
@@ -18,6 +19,12 @@ export function Explain({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
   useEffect(() => {
     if (last) markExplained(lesson.id)
   }, [last, lesson.id, markExplained])
+  // 最後のスライドでは「次へ」の場所に「お手本つき練習へ」が出るので、連打で進まないようにする
+  const { guard, arm } = useTapGuard(300)
+  const go = (n: number) => {
+    setI(n)
+    arm(n === lesson.slides.length - 1 ? 700 : 250)
+  }
   return (
     <div className="screen explain">
       <header className="bar">
@@ -36,15 +43,18 @@ export function Explain({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
         <SlideView key={`${lesson.id}-${i}`} slide={slide} lesson={lesson} />
       </div>
       <div className="slide-nav">
-        <button className="btn" disabled={i === 0} onClick={() => setI(i - 1)}>
+        <button className="btn" disabled={i === 0} onClick={guard(() => go(i - 1))}>
           ‹ 前へ
         </button>
         {last ? (
-          <button className="btn primary" onClick={() => nav.replace({ name: 'session', id: lesson.id, mode: 'guided' })}>
+          <button
+            className="btn primary"
+            onClick={guard(() => nav.replace({ name: 'session', id: lesson.id, mode: 'guided' }))}
+          >
             お手本つき練習へ ›
           </button>
         ) : (
-          <button className="btn primary" onClick={() => setI(i + 1)}>
+          <button className="btn primary" onClick={guard(() => go(i + 1))}>
             次へ ›
           </button>
         )}
