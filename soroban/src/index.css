@@ -1439,3 +1439,31 @@ button {
   text-align: left;
   color: var(--ink, #3a2f25);
 }
+
+/* 答えが出たら「＝？」を答えに */
+.pv-text .eq {
+  color: var(--dim);
+  margin-left: 0.35em;
+}
+.term.eq.ans,
+.pv-text .eq.ans {
+  color: var(--ok);
+  animation: ans-pop 0.35s ease-out;
+}
+.term.eq.ans.ng,
+.pv-text .eq.ans.ng {
+  color: var(--accent);
+}
+@keyframes ans-pop {
+  from {
+    transform: scale(1.35);
+    opacity: 0.3;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.pv-text .eq.ans {
+  display: inline-block;
+}

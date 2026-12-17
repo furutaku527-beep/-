@@ -377,10 +377,19 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
                 {formatNumber(Math.abs(t))}
               </span>
             ))}
-            <span className="term eq">＝？</span>
+            <span className={`term eq ${feedback ? `ans ${feedback.ok ? 'ok' : 'ng'}` : ''}`}>
+              ＝{feedback ? answerText(problem, spec) : '？'}
+            </span>
           </div>
         ) : (
-          <div className="pv-text">{problemText(problem)}</div>
+          <div className="pv-text">
+            {problemText(problem)}
+            {(problem.kind === 'mul' || problem.kind === 'div') && (
+              <span className={`eq ${feedback ? `ans ${feedback.ok ? 'ok' : 'ng'}` : ''}`}>
+                ＝ {feedback ? answerText(problem, spec) : '？'}
+              </span>
+            )}
+          </div>
         )}
         {problem.kind === 'quiz' && mode === 'guided' && problem.note && (
           <div className="pv-note">ヒント：{problem.note}</div>
