@@ -2,7 +2,18 @@ import { useEffect } from 'react'
 import { COURSES, courseOf, lessonsOf, nextLesson } from '../content'
 import type { CourseId, Lesson, Mode } from '../content/types'
 import { countOf, passOf } from '../content/types'
-import { type StepStatus, continueLesson, lessonPercent, progressOf, stepStatus, totalStars, useStore } from '../store'
+import { gradeByKey } from '../content/kentei'
+import {
+  type StepStatus,
+  continueLesson,
+  examOf,
+  lessonPercent,
+  prereqStatus,
+  progressOf,
+  stepStatus,
+  totalStars,
+  useStore,
+} from '../store'
 import type { Nav } from '../App'
 
 function Stars({ n }: { n: number }) {
@@ -45,6 +56,11 @@ export function Home({ nav }: { nav: Nav }) {
   const progress = useStore((s) => s.progress)
   const last = useStore((s) => s.lastLesson)
   const days = useStore((s) => s.streakDays.length)
+  const exams = useStore((s) => s.exams)
+  const bestGrade = Object.values(exams)
+    .map((r) => r.passed)
+    .filter((n): n is string => !!n)
+    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))[0]
   return (
     <div className="screen home">
       <header className="home-head">
@@ -64,7 +80,7 @@ export function Home({ nav }: { nav: Nav }) {
         return (
           <div key={c.id} className={`course-card course-${c.id}`}>
             <button className="course-main" onClick={() => nav.push({ name: 'course', course: c.id })}>
-              <div className="course-tag">コース{c.id}</div>
+              <div className="course-tag">{c.id === 'K' ? '検定' : `コース${c.id}`}</div>
               <div className="course-title">{c.title}</div>
               <div className="course-sub">{c.subtitle}</div>
               <div className="course-bar">
@@ -73,6 +89,9 @@ export function Home({ nav }: { nav: Nav }) {
               <div className="course-count">
                 進み具合 {pct}%　・　合格 {passed} / {list.length} レッスン
               </div>
+              {c.id === 'K' && (
+                <div className="course-count">模擬検定：{bestGrade ? `${bestGrade} 合格ライン達成 🎉` : 'まだ合格ラインに届いていません'}</div>
+              )}
             </button>
             {cont && (
               <button className="btn primary course-cont" onClick={() => nav.push({ name: 'lesson', id: cont.id })}>
@@ -115,6 +134,7 @@ export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
   const course = courseOf(id)
   const progress = useStore((s) => s.progress)
   const last = useStore((s) => s.lastLesson[id])
+  const exams = useStore((s) => s.exams)
   return (
     <div className="screen">
       <header className="bar">
@@ -122,15 +142,21 @@ export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
           ‹
         </button>
         <div className="bar-title">
-          <div className="bar-sub">コース{course.id}</div>
+          <div className="bar-sub">{course.id === 'K' ? '検定対策' : `コース${course.id}`}</div>
           <div>{course.title}</div>
         </div>
         <div className="bar-right" />
       </header>
       <div className="scroll">
+        {course.id === 'K' && (
+          <div className="tip">
+            日商・日珠連の「珠算能力検定」と同じ形の問題で練習します。各級の「準備」にあるコースA〜Cのレッスンを先に進めておくと安心です。仕上げに本番と同じ題数・制限時間の<strong>模擬検定</strong>で力試し！
+          </div>
+        )}
         {course.stages.map((st) => (
           <div key={st.title} className="stage">
             <div className="stage-title">{st.title}</div>
+            {st.prereq && <PrereqRow nav={nav} ids={st.prereq} />}
             {st.lessons.map((l) => {
               const p = progressOf(progress, l.id)
               const pct = lessonPercent(l, p)
@@ -153,10 +179,62 @@ export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
                 </button>
               )
             })}
+            {st.exam && <ExamRow nav={nav} gradeKey={st.exam} best={examOf(exams, st.exam)} />}
           </div>
         ))}
       </div>
     </div>
+  )
+}
+
+function PrereqRow({ nav, ids }: { nav: Nav; ids: string[] }) {
+  const progress = useStore((s) => s.progress)
+  const prep = prereqStatus(ids, progress)
+  return (
+    <button
+      className={`prereq-row ${prep.pct >= 100 ? 'ok' : ''}`}
+      onClick={() => prep.next && nav.push({ name: 'lesson', id: prep.next.id })}
+      disabled={!prep.next}
+    >
+      <div className="prereq-head">
+        <span>準備：コースA〜Cの {prep.total} レッスン</span>
+        <strong>{prep.pct}%</strong>
+      </div>
+      <div className="step-bar">
+        <span style={{ width: `${prep.pct}%` }} />
+      </div>
+      {prep.next && (
+        <div className="prereq-next">
+          次：コース{prep.next.course}-{prep.next.no} {prep.next.title} ›
+        </div>
+      )}
+    </button>
+  )
+}
+
+function ExamRow({ nav, gradeKey, best }: { nav: Nav; gradeKey: string; best: ReturnType<typeof examOf> }) {
+  const g = gradeByKey(gradeKey)!
+  return (
+    <button className={`lesson-row exam-row ${best.passed ? 'passed' : ''}`} onClick={() => nav.push({ name: 'exam', key: gradeKey })}>
+      <div className="lesson-no">📝</div>
+      <div className="lesson-info">
+        <div className="lesson-title">{g.name} 模擬検定</div>
+        <div className="lesson-goal">
+          本番と同じ{g.mitori.count + g.mul.count + (g.div?.count ?? 0)}題・{g.timeSec / 60}分
+        </div>
+      </div>
+      <div className="lesson-side">
+        {best.bestScore > 0 ? (
+          <div className={`pct ${best.passed ? 'done' : ''}`}>
+            {best.bestScore}
+            <span className="dim">/{g.total}</span>
+          </div>
+        ) : (
+          <div className="pct">{best.attempts > 0 ? <span className="dim small">{best.attempts}回</span> : '—'}</div>
+        )}
+        {best.passed && <div className="last-tag ok">{best.passed}合格</div>}
+      </div>
+    </button>
   )
 }
 
@@ -201,7 +279,7 @@ export function LessonView({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
         </button>
         <div className="bar-title">
           <div className="bar-sub">
-            コース{lesson.course}　レッスン{lesson.no}
+            {lesson.course === 'K' ? '検定対策' : `コース${lesson.course}`}　レッスン{lesson.no}
           </div>
           <div>{lesson.title}</div>
         </div>

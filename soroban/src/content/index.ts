@@ -1,9 +1,10 @@
 import { courseA } from './courseA'
 import { courseB } from './courseB'
 import { courseC } from './courseC'
+import { courseK } from './kentei'
 import type { Course, CourseId, Lesson } from './types'
 
-export const COURSES: Course[] = [courseA, courseB, courseC]
+export const COURSES: Course[] = [courseA, courseB, courseC, courseK]
 
 export function courseOf(id: CourseId): Course {
   return COURSES.find((c) => c.id === id)!

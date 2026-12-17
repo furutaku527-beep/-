@@ -271,3 +271,96 @@ export function genDiv(spec: DivSpec, board: BoardSpec, rng: Rng = Math.random):
   }
   throw new Error('genDiv: could not generate a problem')
 }
+
+// ───────────────────────── 検定形式の見取算 ─────────────────────────
+
+export interface MitoriSpec {
+  /** 口数 */
+  terms: number
+  /** 1口の桁数の範囲 */
+  digits: [number, number]
+  /** 全体の字数（省略時は桁数をばらばらに選ぶ） */
+  chars?: number
+  /** 引く口の数（0なら足し算だけ） */
+  minus: number
+}
+
+/** 字数がちょうど chars になるように、各口の桁数を決める */
+export function digitPlan(spec: MitoriSpec, rng: Rng = Math.random): number[] {
+  const [lo, hi] = spec.digits
+  if (spec.chars === undefined) return Array.from({ length: spec.terms }, () => randInt(lo, hi, rng))
+  const base = Math.floor(spec.chars / spec.terms)
+  const lens = Array.from({ length: spec.terms }, () => base)
+  let rest = spec.chars - base * spec.terms
+  for (let i = 0; rest > 0 && i < 100; i++) {
+    const k = randInt(0, spec.terms - 1, rng)
+    if (lens[k] < hi) {
+      lens[k]++
+      rest--
+    }
+  }
+  // 桁数にばらつきをつける（合計は変えない）
+  for (let i = 0; i < spec.terms * 2; i++) {
+    const a = randInt(0, spec.terms - 1, rng)
+    const b = randInt(0, spec.terms - 1, rng)
+    if (a !== b && lens[a] < hi && lens[b] > lo) {
+      lens[a]++
+      lens[b]--
+    }
+  }
+  return lens
+}
+
+function numberOfLength(len: number, rng: Rng, maxValue = Infinity): number | null {
+  const lo = len === 1 ? 1 : 10 ** (len - 1)
+  const hi = Math.min(10 ** len - 1, maxValue)
+  if (hi < lo) return null
+  for (let i = 0; i < 20; i++) {
+    const v = randInt(lo, hi, rng)
+    // 末尾が0ばかりにならないように
+    if (len === 1 || v % 10 !== 0 || rng() < 0.15) return v
+  }
+  return randInt(lo, hi, rng)
+}
+
+/** 検定と同じ形の見取算（口数・字数・引く口の数を指定） */
+export function genMitori(spec: MitoriSpec, board: BoardSpec, rng: Rng = Math.random): Problem {
+  const max = 10 ** (board.rods - board.unit) - 1
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const lens = digitPlan(spec, rng)
+    // 引く口は2口目以降。前半に偏らないよう、後ろ寄りから選ぶ
+    const minusAt = new Set<number>()
+    const slots = shuffle(
+      Array.from({ length: spec.terms - 1 }, (_, i) => i + 1).filter((i) => i >= 2 || spec.terms <= 3),
+      rng,
+    )
+    for (const s of slots.slice(0, spec.minus)) minusAt.add(s)
+    const terms: number[] = []
+    let total = 0
+    let ok = true
+    let minusCount = 0
+    for (let i = 0; i < spec.terms; i++) {
+      const len = lens[i]
+      if (minusAt.has(i)) {
+        const v = numberOfLength(len, rng, total)
+        if (v !== null) {
+          terms.push(-v)
+          total -= v
+          minusCount++
+          continue
+        }
+      }
+      const v = numberOfLength(len, rng, max - total)
+      if (v === null) {
+        ok = false
+        break
+      }
+      terms.push(v)
+      total += v
+    }
+    if (!ok || minusCount < spec.minus) continue
+    return { kind: 'calc', terms }
+  }
+  // 引けなかったときは足し算だけで作る
+  return genMitori({ ...spec, minus: 0 }, board, rng)
+}

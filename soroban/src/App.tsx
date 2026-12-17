@@ -3,6 +3,8 @@ import { lessonById, nextLesson } from './content'
 import { countOf, passOf, type CourseId, type Mode } from './content/types'
 import type { Rng } from './logic/generator'
 import { type Problem, problemKey } from './logic/problems'
+import { gradeByKey } from './content/kentei'
+import { Exam } from './screens/Exam'
 import { Explain } from './screens/Explain'
 import { CourseView, Home, LessonView } from './screens/Menus'
 import { Session } from './screens/Session'
@@ -21,6 +23,7 @@ export type Route =
   | { name: 'review' }
   | { name: 'flash' }
   | { name: 'settings' }
+  | { name: 'exam'; key: string }
 
 export interface Nav {
   push: (r: Route) => void
@@ -117,5 +120,9 @@ export default function App() {
       return <Flash nav={nav} />
     case 'settings':
       return <Settings nav={nav} />
+    case 'exam': {
+      const g = gradeByKey(route.key)
+      return g ? <Exam key={g.key} nav={nav} grade={g} /> : <Home nav={nav} />
+    }
   }
 }

@@ -20,6 +20,20 @@ export interface TechStat {
   ng: number
 }
 
+/** 模擬検定の記録（級ごと） */
+export interface ExamRecord {
+  attempts: number
+  /** 本番どおりの時間で解いたときの最高点 */
+  bestScore: number
+  bestTimeMs: number | null
+  /** 合格した一番上の級（本番どおりの時間のときだけ） */
+  passed: string | null
+  /** 直近の点数（時間無制限も含む、新しい順に最大10回） */
+  recent: { score: number; timed: boolean; date: string }[]
+}
+
+export const EMPTY_EXAM: ExamRecord = { attempts: 0, bestScore: 0, bestTimeMs: null, passed: null, recent: [] }
+
 export type BeadStyle = 'kaba' | 'tsuge'
 
 interface Prefs {
@@ -41,6 +55,7 @@ interface Store {
   streakDays: string[]
   /** コースごとに最後に開いたレッスン */
   lastLesson: Partial<Record<CourseId, string>>
+  exams: Record<string, ExamRecord>
 
   markExplained: (id: string) => void
   recordSession: (lesson: Lesson, mode: Mode, score: number, total: number, timeMs: number, stars: number, passed: boolean) => void
@@ -48,6 +63,8 @@ interface Store {
   addProgress: (lessonId: string, mode: Mode) => void
   visitLesson: (lesson: Lesson) => void
   recordTech: (keys: Iterable<TechKey>, ok: boolean) => void
+  /** 模擬検定の結果。passedName は合格した級（なければ null）、rank は級の順位（小さいほど上） */
+  recordExam: (key: string, score: number, timeMs: number, timed: boolean, passedName: string | null, rankOf: (name: string) => number) => void
   setPref: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void
   resetAll: () => void
 }
@@ -75,6 +92,7 @@ export const useStore = create<Store>()(
       prefs: { sound: true, volume: 0.8, ignoreSilent: true, beadStyle: 'kaba', placeLabels: true },
       streakDays: [],
       lastLesson: {},
+      exams: {},
 
       markExplained: (id) =>
         set((s) => ({
@@ -124,9 +142,26 @@ export const useStore = create<Store>()(
           return { tech }
         }),
 
+      recordExam: (key, score, timeMs, timed, passedName, rankOf) =>
+        set((s) => {
+          const r = { ...(s.exams[key] ?? EMPTY_EXAM) }
+          r.attempts += 1
+          r.recent = [{ score, timed, date: today() }, ...r.recent].slice(0, 10)
+          if (timed) {
+            if (score > r.bestScore || (score === r.bestScore && (r.bestTimeMs === null || timeMs < r.bestTimeMs))) {
+              r.bestScore = score
+              r.bestTimeMs = timeMs
+            }
+            if (passedName && (r.passed === null || rankOf(passedName) < rankOf(r.passed))) r.passed = passedName
+          }
+          const d = today()
+          const streakDays = s.streakDays.includes(d) ? s.streakDays : [...s.streakDays, d].slice(-400)
+          return { exams: { ...s.exams, [key]: r }, streakDays }
+        }),
+
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
 
-      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {} }),
+      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {} }),
     }),
     {
       name: 'soroban-dojo',
@@ -147,7 +182,7 @@ export const useStore = create<Store>()(
       // 後から増えた設定項目に既定値を入れる
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Store>
-        return { ...current, ...p, prefs: { ...current.prefs, ...(p.prefs ?? {}) } }
+        return { ...current, ...p, exams: p.exams ?? {}, prefs: { ...current.prefs, ...(p.prefs ?? {}) } }
       },
     },
   ),
@@ -232,4 +267,21 @@ export function weakTechs(tech: Partial<Record<TechKey, TechStat>>, limit = 3): 
     .sort((a, b) => b[1].ng / (b[1].ok + b[1].ng) - a[1].ng / (a[1].ok + a[1].ng))
     .slice(0, limit)
     .map(([k]) => k)
+}
+
+export function examOf(exams: Record<string, ExamRecord>, key: string): ExamRecord {
+  return exams[key] ?? EMPTY_EXAM
+}
+
+/** 検定の準備レッスンの進み具合（0〜100）と、次にやるとよいレッスン */
+export function prereqStatus(
+  ids: string[],
+  progress: Record<string, LessonProgress>,
+): { pct: number; done: number; total: number; next?: Lesson } {
+  const list = ids.map((id) => ALL_LESSONS.find((l) => l.id === id)).filter((l): l is Lesson => !!l)
+  const pcts = list.map((l) => lessonPercent(l, progressOf(progress, l.id)))
+  const pct = list.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / list.length) : 100
+  const done = pcts.filter((v) => v >= 100).length
+  const next = list.find((_, i) => pcts[i] < 100)
+  return { pct, done, total: list.length, next }
 }
