@@ -17,6 +17,7 @@ import {
   sameDigits,
   beadAction,
 } from '../logic/board'
+import { type Diagnosis, boardAnswerText, diagnose, diagnosisLines } from '../logic/mistake'
 import { type Plan, planStates, techKeysOf } from '../logic/planner'
 import {
   type Problem,
@@ -104,8 +105,11 @@ export function Session(props: Props) {
   }
 
   const resultsRef = useRef<boolean[]>([])
-  const onAnswered = (ok: boolean) => {
+  // 間違えた問題の「あなたの答え」
+  const givens = useRef<string[]>([])
+  const onAnswered = (ok: boolean, given: string) => {
     if (resultsRef.current.length > idx) return
+    givens.current[idx] = given
     resultsRef.current = [...resultsRef.current, ok]
     setResults(resultsRef.current)
     props.onProblem?.(ok)
@@ -126,6 +130,7 @@ export function Session(props: Props) {
         total={problems.length}
         timeMs={endMs}
         results={results}
+        givens={givens.current}
       />
     )
   }
@@ -160,8 +165,8 @@ export function Session(props: Props) {
         mode={mode}
         places={places}
         isLast={idx + 1 >= problems.length}
-        onAnswered={(ok, plan) => {
-          onAnswered(ok)
+        onAnswered={(ok, plan, given) => {
+          onAnswered(ok, given)
           if (plan && problem.kind === 'calc') recordTech(techKeysOf(plan), ok)
         }}
         onNext={next}
@@ -186,7 +191,8 @@ interface PVProps {
   mode: Mode
   places: boolean
   isLast: boolean
-  onAnswered: (ok: boolean, plan: Plan | null) => void
+  /** given：あなたの答え（表示用の文字） */
+  onAnswered: (ok: boolean, plan: Plan | null, given: string) => void
   onNext: () => void
   /** 模擬検定：正解・不正解をその場で見せずに次へ進む */
   blind?: boolean
@@ -229,6 +235,12 @@ export function ProblemView({
   const [flash, setFlash] = useState<'ok' | 'ng' | null>(null)
   const [hintOn, setHintOn] = useState(false)
   const [demo, setDemo] = useState(false)
+  // お手本をどの手順から見せるか（つまずいたところから見るとき）
+  const [demoFrom, setDemoFrom] = useState(0)
+  // 珠の動きの記録（盤面の列）。間違えたときに、どこでつまずいたかを調べる
+  const history = useRef<Digits[]>([initial])
+  // 間違えたときの「あなたの答え」と、つまずいたところ
+  const [miss, setMiss] = useState<{ given: string; diag: Diagnosis | null } | null>(null)
   // お手本つきモードの進行
   const [si, setSi] = useState(0)
   const [mi, setMi] = useState(0)
@@ -256,11 +268,15 @@ export function ProblemView({
 
   // 最初の答え（テストの採点はこれで決まる）
   const [firstOk, setFirstOk] = useState<boolean | null>(null)
+  const givenText = () =>
+    board ? boardAnswerText(problem, spec, digits) : input === '' ? '（空欄）' : formatNumber(Number(input))
   const answer = (ok: boolean) => {
+    const given = ok ? answerText(problem, spec) : givenText()
+    setMiss(ok ? null : { given, diag: board && plan ? diagnose(plan, history.current, spec) : null })
     if (!answered) {
       setAnswered(true)
       setFirstOk(ok)
-      onAnswered(ok, plan)
+      onAnswered(ok, plan, given)
     }
     setFeedback({ ok })
     arm(600)
@@ -300,6 +316,7 @@ export function ProblemView({
           const nextDigits = digits.slice()
           nextDigits[rod] = nd
           setDigits(nextDigits)
+          history.current.push(nextDigits)
           setTouched(true)
           setMessage(null)
           playBeadChange(cur, nd)
@@ -315,6 +332,7 @@ export function ProblemView({
     const nextDigits = digits.slice()
     nextDigits[rod] = nd
     setDigits(nextDigits)
+    history.current.push(nextDigits)
     setTouched(true)
     playBeadChange(cur, nd)
   }
@@ -341,7 +359,7 @@ export function ProblemView({
     if (blind) {
       if (!answered) {
         setAnswered(true)
-        onAnswered(ok, plan)
+        onAnswered(ok, plan, ok ? answerText(problem, spec) : givenText())
       }
       playStep()
       goNext()
@@ -352,6 +370,8 @@ export function ProblemView({
 
   const retry = () => {
     setDigits(initial)
+    history.current = [initial]
+    setMiss(null)
     setTouched(false)
     setInput('')
     setFeedback(null)
@@ -441,13 +461,37 @@ export function ProblemView({
           )}
           {!feedback.ok && (
             <div className="fb-answer">
-              正しい答え：<strong>{answerText(problem, spec)}</strong>
+              <div className="fb-pair">
+                <span>
+                  あなた：<strong className="given">{miss?.given ?? '—'}</strong>
+                </span>
+                <span>
+                  正解：<strong>{answerText(problem, spec)}</strong>
+                </span>
+              </div>
               {problem.kind === 'quiz' && problem.note && <div className="fb-note">{problem.note}</div>}
             </div>
           )}
           <div className="fb-buttons">
+            {!feedback.ok && plan && miss?.diag && miss.diag.kind !== 'after' && miss.diag.stepIndex > 0 && (
+              <button
+                className="btn"
+                onClick={guard(() => {
+                  setDemoFrom(miss.diag?.stepIndex ?? 0)
+                  setDemo(true)
+                })}
+              >
+                ここからお手本
+              </button>
+            )}
             {!feedback.ok && plan && (
-              <button className="btn" onClick={guard(() => setDemo(true))}>
+              <button
+                className="btn"
+                onClick={guard(() => {
+                  setDemoFrom(0)
+                  setDemo(true)
+                })}
+              >
                 お手本を見る
               </button>
             )}
@@ -457,7 +501,13 @@ export function ProblemView({
               </button>
             )}
             {feedback.ok && guided && plan && (
-              <button className="btn" onClick={guard(() => setDemo(true))}>
+              <button
+                className="btn"
+                onClick={guard(() => {
+                  setDemoFrom(0)
+                  setDemo(true)
+                })}
+              >
                 お手本をもう一度
               </button>
             )}
@@ -465,6 +515,16 @@ export function ProblemView({
               {isLast ? '結果を見る' : '次へ'}
             </button>
           </div>
+          {/* つまずいたところ（ボタンはそろばんの近くに置きたいので、説明はその下） */}
+          {!feedback.ok && miss?.diag && (
+            <div className="fb-diag">
+              {diagnosisLines(miss.diag).map((l, i) => (
+                <div key={i} className={i === 0 ? 'fd-head' : 'fd-line'}>
+                  {i === 0 ? `📍 ${l}` : l}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : board ? (
         !guided && (
@@ -475,6 +535,7 @@ export function ProblemView({
                 unlockAudio()
                 playClear(digits.reduce((a, d) => a + (d >= 5 ? 1 : 0) + (d % 5), 0))
                 setDigits(initial)
+                history.current = [initial]
               })}
             >
               ご破算
@@ -551,6 +612,7 @@ export function ProblemView({
               plan={plan}
               spec={spec}
               autoPlay
+              startStep={demoFrom}
               terms={
                 problem.kind === 'calc'
                   ? problem.terms.map((t, i) => `${i === 0 ? '' : t >= 0 ? '＋' : '−'}${formatNumber(Math.abs(t))}`)
@@ -566,8 +628,10 @@ export function ProblemView({
 
 // ───────────────────────── 結果 ─────────────────────────
 
-function ResultView(props: Props & { score: number; total: number; timeMs: number; results: boolean[] }) {
-  const { mode, score, total, timeMs, results, problems, spec } = props
+function ResultView(
+  props: Props & { score: number; total: number; timeMs: number; results: boolean[]; givens: string[] },
+) {
+  const { mode, score, total, timeMs, results, givens, problems, spec } = props
   const pass = props.pass ?? total
   const passed = mode === 'test' ? score >= pass : true
   let stars = 0
@@ -636,7 +700,10 @@ function ResultView(props: Props & { score: number; total: number; timeMs: numbe
           <div key={i} className={`result-row ${results[i] ? 'ok' : 'ng'}`}>
             <span className="rr-mark">{results[i] ? '⭕' : '❌'}</span>
             <span className="rr-q">{p.kind === 'read' ? '読む問題' : problemText(p)}</span>
-            <span className="rr-a">{answerText(p, spec)}</span>
+            <span className="rr-a">
+              {answerText(p, spec)}
+              {!results[i] && givens[i] && <span className="rr-given">あなた：{givens[i]}</span>}
+            </span>
           </div>
         ))}
       </div>
