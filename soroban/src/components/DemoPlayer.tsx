@@ -19,10 +19,12 @@ interface Props {
   terms?: string[]
   autoPlay?: boolean
   onDone?: () => void
+  /** この手順から見せる（間違えたところからのお手本） */
+  startStep?: number
 }
 
 /** お手本の自動再生（光る珠 → 動く、をステップごとに説明つきで見せる） */
-export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
+export function DemoPlayer({ plan, spec, terms, autoPlay, onDone, startStep = 0 }: Props) {
   const vp = useViewport()
   const places = useStore((s) => s.prefs.placeLabels)
   const frames = useMemo<Frame[]>(() => {
@@ -34,23 +36,32 @@ export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
     return out
   }, [plan])
 
-  const [digits, setDigits] = useState<Digits>(plan.start)
-  const [i, setI] = useState(0)
+  // 途中から見るときの、最初のコマとそのときの盤面
+  const start = useMemo(() => {
+    let k = frames.findIndex((f) => f.step >= startStep)
+    if (k < 0) k = 0
+    let d = plan.start
+    for (const f of frames.slice(0, k)) if (f.move) d = applyMove(d, f.move)
+    return { frame: k, digits: d }
+  }, [frames, plan, startStep])
+
+  const [digits, setDigits] = useState<Digits>(start.digits)
+  const [i, setI] = useState(start.frame)
   const [stage, setStage] = useState<'hint' | 'done'>('hint')
   const [playing, setPlaying] = useState(!!autoPlay)
 
-  const reset = () => {
-    setDigits(plan.start)
-    setI(0)
+  const reset = (from: { frame: number; digits: Digits } = { frame: 0, digits: plan.start }) => {
+    setDigits(from.digits)
+    setI(from.frame)
     setStage('hint')
   }
 
   useEffect(() => {
-    setDigits(plan.start)
-    setI(0)
+    setDigits(start.digits)
+    setI(start.frame)
     setStage('hint')
     setPlaying(!!autoPlay)
-  }, [plan, autoPlay])
+  }, [start, autoPlay])
 
   const finished = i >= frames.length
   const frame = frames[Math.min(i, frames.length - 1)]
@@ -156,14 +167,14 @@ export function DemoPlayer({ plan, spec, terms, autoPlay, onDone }: Props) {
         )}
       </div>
       <div className="demo-controls">
-        <button className="btn small" onClick={reset}>
+        <button className="btn small" onClick={() => reset()}>
           ⟲ 最初
         </button>
         {finished ? (
           <button
             className="btn small primary"
             onClick={() => {
-              reset()
+              reset(start)
               setPlaying(true)
             }}
           >

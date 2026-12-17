@@ -1471,6 +1471,51 @@ button {
   text-align: center;
 }
 
+/* 間違えたとき：あなたの答えと正しい答え、つまずいたところ */
+.fb-pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 16px;
+}
+.fb-answer strong.given {
+  color: var(--ng);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.fb-diag {
+  background: var(--card);
+  border: 1.5px solid var(--ng);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.fd-head {
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+.fd-line {
+  padding-left: 1.4em;
+  text-indent: -0.7em;
+}
+.fd-line::before {
+  content: '・';
+}
+.fb-buttons {
+  flex-wrap: wrap;
+}
+.fb-buttons .btn {
+  min-width: calc(50% - 4px);
+}
+.rr-given {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+  text-align: right;
+}
+
 /* 口数が多い見取算は文字を少し小さく（そろばんとボタンが画面に収まるように） */
 .terms.many {
   font-size: 20px;
@@ -1544,6 +1589,12 @@ button {
     grid-area: problem;
     min-height: 0;
   }
+  /* つまずいた説明で右側が長くなったときも、そろばんは画面の上に見えたままに */
+  .pv:has(.fb-diag) > .ab-wrap {
+    align-self: start;
+    position: sticky;
+    top: 4px;
+  }
   .pv > .pv-controls,
   .pv > .feedback,
   .pv > .pv-input {
@@ -1595,15 +1646,29 @@ button {
     padding: 8px 10px;
     gap: 6px;
   }
+  .fb-answer {
+    font-size: 14px;
+  }
+  .fb-answer strong {
+    font-size: 18px;
+  }
+  .fb-diag {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
   .fb-mark {
     font-size: 19px;
   }
+  /* 横画面ではボタンを1列にして、つまずいた説明の場所を空ける */
   .fb-buttons {
     flex-wrap: wrap;
   }
   .fb-buttons .btn {
-    padding: 11px 4px;
-    font-size: 14px;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    padding: 11px 8px;
+    font-size: 13px;
   }
   .keypad-display {
     padding-block: 6px;

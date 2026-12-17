@@ -274,7 +274,10 @@ function ExamRun({
     return list
   }
 
-  const onAnswered = (ok: boolean) => {
+  // 間違えた問題の「あなたの答え」
+  const givens = useRef<string[]>([])
+  const onAnswered = (ok: boolean, _plan: unknown, given: string) => {
+    if (answersRef.current[idx] !== true && answersRef.current[idx] !== false) givens.current[idx] = given
     setAnswer(ok)
   }
 
@@ -304,6 +307,7 @@ function ExamRun({
         grade={grade}
         items={items}
         answers={answers}
+        givens={givens.current}
         spent={spent.current}
         timeMs={done.timeMs}
         timeUp={done.timeUp}
@@ -435,6 +439,7 @@ function ExamResult({
   grade,
   items,
   answers,
+  givens,
   spent,
   timeMs,
   timeUp,
@@ -445,6 +450,7 @@ function ExamResult({
   grade: GradeDef
   items: ExamItem[]
   answers: Answer[]
+  givens: string[]
   spent: number[]
   timeMs: number
   timeUp: boolean
@@ -540,7 +546,10 @@ function ExamResult({
               </span>
               {problemText(it.problem)}
             </span>
-            <span className="rr-a">{answerText(it.problem, it.board)}</span>
+            <span className="rr-a">
+              {answerText(it.problem, it.board)}
+              {answers[i] === false && givens[i] && <span className="rr-given">あなた：{givens[i]}</span>}
+            </span>
           </div>
         ))}
       </div>
