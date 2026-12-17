@@ -12,8 +12,13 @@ import { useTapGuard } from '../components/useTapGuard'
 import { BackupSection } from '../components/BackupSection'
 import { Session } from './Session'
 
-const B9: BoardSpec = { rods: 9, unit: 0 }
-const B7: BoardSpec = { rods: 7, unit: 0 }
+const B5: BoardSpec = { rods: 5, unit: 0 }
+
+/** 答えが入る桁数＋1本の盤（最低5本）。軸が少ないほど珠が大きく弾きやすい */
+function boardFor(digits: number, terms: number): BoardSpec {
+  const max = terms * (10 ** digits - 1)
+  return { rods: Math.max(5, String(max).length + 1), unit: 0 }
+}
 
 function Bar({ nav, title, sub }: { nav: Nav; title: string; sub?: string }) {
   return (
@@ -91,7 +96,7 @@ export function FreePractice({ nav }: { nav: Nav }) {
             ops,
             allow: ALL_TECHS,
           },
-          B9,
+          boardFor(digits, terms),
         ),
       )
     setProblems(list)
@@ -103,7 +108,7 @@ export function FreePractice({ nav }: { nav: Nav }) {
       <Session
         key={run}
         title={`${digits}桁・${terms}口・${ops === 'add' ? '足し算' : '加減算'}`}
-        spec={B9}
+        spec={boardFor(digits, terms)}
         mode="practice"
         problems={problems}
         onRetry={start}
@@ -158,7 +163,7 @@ export function Review({ nav }: { nav: Nav }) {
             allow: ALL_TECHS,
             require: [weak[i % weak.length]],
           },
-          B7,
+          B5,
         ),
       )
     }
@@ -171,7 +176,7 @@ export function Review({ nav }: { nav: Nav }) {
       <Session
         key={run}
         title="苦手克服"
-        spec={B7}
+        spec={B5}
         mode="practice"
         problems={problems}
         onRetry={start}

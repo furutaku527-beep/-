@@ -13,8 +13,7 @@ import type { Problem } from '../logic/problems'
 import type { Course, Lesson, Mode } from './types'
 
 const B5: BoardSpec = { rods: 5, unit: 0 }
-const B7: BoardSpec = { rods: 7, unit: 0 }
-const B9: BoardSpec = { rods: 9, unit: 0 }
+const B6: BoardSpec = { rods: 6, unit: 0 }
 
 const ADD_D1: TechKey[] = ['add.d1']
 const ADD_D: TechKey[] = [...ADD_D1, 'add.d5']
@@ -726,7 +725,7 @@ const lessons: Lesson[] = [
     no: 18,
     title: '3桁の計算',
     goal: '3桁の＋−（3〜4口）',
-    board: B7,
+    board: B6,
     targetSec: 200,
     slides: [
       {
@@ -742,7 +741,7 @@ const lessons: Lesson[] = [
         preset: true,
       },
     ],
-    gen: calcGen(B7, (mode) => ({
+    gen: calcGen(B6, (mode) => ({
       terms: mode === 'guided' ? [2, 2] : [3, 4],
       firstDigits: [3, 3],
       digits: [3, 3],
@@ -756,7 +755,7 @@ const lessons: Lesson[] = [
     no: 19,
     title: '見取り算（4桁・5口）',
     goal: '検定形式の見取り算',
-    board: B9,
+    board: B6,
     targetSec: 400,
     slides: [
       {
@@ -768,7 +767,7 @@ const lessons: Lesson[] = [
         body: '・1口ずつ「目で読む → 珠を弾く」をリズムよく\n・長い数は2桁ずつ区切って読むと楽（例：4,378 →「43」「78」）\n・途中の合計は気にしない。**珠が覚えてくれる**\n・実物のそろばんがあれば、紙に書いた問題で同じ練習を',
       },
     ],
-    gen: calcGen(B9, (mode) => ({
+    gen: calcGen(B6, (mode) => ({
       terms: mode === 'guided' ? [3, 3] : [5, 5],
       firstDigits: [3, 4],
       digits: [2, 4],
@@ -782,7 +781,7 @@ const lessons: Lesson[] = [
     no: 20,
     title: '足し算・引き算 卒業テスト',
     goal: 'これまでの総まとめ',
-    board: B9,
+    board: B6,
     targetSec: 360,
     slides: [
       {
@@ -799,7 +798,7 @@ const lessons: Lesson[] = [
         { terms: [4, 4], digits: [2, 4], firstDigits: [3, 4], ops: 'mix', allow: ALL_TECHS },
         { terms: [2, 3], digits: [1, 2], firstDigits: [3, 4], ops: 'sub', allow: ALL_TECHS, require: ['sub.chain'] },
       ]
-      return genCalc(specs[k % specs.length], B9, rng)
+      return genCalc(specs[k % specs.length], B6, rng)
     },
   },
 ]

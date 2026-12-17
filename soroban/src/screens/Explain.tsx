@@ -9,6 +9,7 @@ import { planOf } from '../logic/problems'
 import { playBeadChange, playClear, unlockAudio } from '../sfx'
 import { useStore } from '../store'
 import { useTapGuard } from '../components/useTapGuard'
+import { useViewport } from '../components/useViewport'
 import type { Nav } from '../App'
 
 export function Explain({ nav, lesson }: { nav: Nav; lesson: Lesson }) {
@@ -87,8 +88,13 @@ function SlideView({ slide, lesson }: { slide: Slide; lesson: Lesson }) {
       : null
   }, [slide, spec])
 
+  const vp = useViewport()
+  // 横画面：文章を左、お手本のそろばんを右に並べる
+  const boardH = vp.landscape ? vp.h - 130 : undefined
+  const hasVisual = !!demo || slide.show !== undefined || !!slide.play
   return (
-    <div className="slide">
+    <div className={`slide ${hasVisual ? 'has-visual' : ''}`}>
+      <div className="slide-text">
       <RichText text={slide.body} />
       {slide.table && (
         <table className={`ctable ${slide.compact ? 'compact' : ''}`}>
@@ -110,11 +116,23 @@ function SlideView({ slide, lesson }: { slide: Slide; lesson: Lesson }) {
           </tbody>
         </table>
       )}
-      {demo && <DemoPlayer plan={demo.plan} spec={spec} terms={demo.terms} />}
-      {slide.show !== undefined && (
-        <Abacus digits={digitsFromValue(slide.show, spec)} spec={spec} showPlaces={places} showValue />
+      </div>
+      {hasVisual && (
+        <div className="slide-visual">
+          {demo && <DemoPlayer plan={demo.plan} spec={spec} terms={demo.terms} />}
+          {slide.show !== undefined && (
+            <Abacus
+              digits={digitsFromValue(slide.show, spec)}
+              spec={spec}
+              showPlaces={places}
+              showValue
+              maxHeight={boardH}
+              maxRod={vp.landscape ? 80 : undefined}
+            />
+          )}
+          {slide.play && <PlayBoard rods={spec.rods} unit={spec.unit} />}
+        </div>
       )}
-      {slide.play && <PlayBoard rods={spec.rods} unit={spec.unit} />}
     </div>
   )
 }
@@ -123,6 +141,7 @@ export function PlayBoard({ rods, unit }: { rods: number; unit: number }) {
   const spec = { rods, unit }
   const [digits, setDigits] = useState<Digits>(emptyDigits(rods))
   const places = useStore((s) => s.prefs.placeLabels)
+  const vp = useViewport()
   const onTap = (rod: number, part: Part, k: number, dir?: 'up' | 'down') => {
     unlockAudio()
     const next = digits.slice()
@@ -133,7 +152,15 @@ export function PlayBoard({ rods, unit }: { rods: number; unit: number }) {
   }
   return (
     <div className="playboard">
-      <Abacus digits={digits} spec={spec} onTap={onTap} showValue showPlaces={places} />
+      <Abacus
+        digits={digits}
+        spec={spec}
+        onTap={onTap}
+        showValue
+        showPlaces={places}
+        maxHeight={vp.landscape ? vp.h - 140 : undefined}
+        maxRod={vp.landscape ? 80 : undefined}
+      />
       <button
         className="btn small"
         onClick={() => {

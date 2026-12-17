@@ -16,6 +16,7 @@ import type { Problem } from '../logic/problems'
 import type { Course, Lesson, Mode, Slide } from './types'
 
 const B5: BoardSpec = { rods: 5, unit: 0 }
+const B6: BoardSpec = { rods: 6, unit: 0 }
 const B7: BoardSpec = { rods: 7, unit: 0 }
 const D9: BoardSpec = { rods: 9, unit: 3 }
 
@@ -30,6 +31,11 @@ export const SECTION_NAME: Record<SectionKind, string> = {
 export const SECTION_POINTS: Record<SectionKind, number> = { mitori: 10, mul: 5, div: 5 }
 
 export const SECTION_BOARD: Record<SectionKind, BoardSpec> = { mitori: B5, mul: B7, div: D9 }
+
+/** 見取算の盤：2けただけなら5本、3〜4けたが混ざるなら6本（珠をできるだけ大きく） */
+export function mitoriBoard(g: GradeDef): BoardSpec {
+  return g.mitori.digits[1] >= 3 ? B6 : B5
+}
 
 interface MitoriDef {
   count: number
@@ -177,7 +183,7 @@ export function mitoriProblem(g: GradeDef, i: number, rng: Rng, terms = g.mitori
   const minus = mixed ? Math.min(terms - 2, randInt(1, terms >= 8 ? 3 : 2, rng)) : 0
   const chars = m.chars !== undefined ? Math.round((m.chars * terms) / m.terms) : undefined
   const spec: MitoriSpec = { terms, digits: m.digits, chars, minus }
-  return genMitori(spec, B5, rng)
+  return genMitori(spec, mitoriBoard(g), rng)
 }
 
 export function mulProblem(g: GradeDef, i: number, rng: Rng): Problem {
@@ -209,7 +215,8 @@ export function makeExam(g: GradeDef, rng: Rng = Math.random): ExamItem[] {
       let p = make(i)
       for (let t = 0; t < 20 && seen.has(JSON.stringify(p)); t++) p = make(i)
       seen.add(JSON.stringify(p))
-      out.push({ section, no: i + 1, problem: p, board: SECTION_BOARD[section], points: SECTION_POINTS[section] })
+      const board = section === 'mitori' ? mitoriBoard(g) : SECTION_BOARD[section]
+      out.push({ section, no: i + 1, problem: p, board, points: SECTION_POINTS[section] })
     }
   }
   add('mitori', g.mitori.count, (i) => mitoriProblem(g, i, rng))
@@ -274,7 +281,7 @@ function mitoriLesson(g: GradeDef, no: number): Lesson {
     no,
     title: `${g.name} 見取算`,
     goal: `${shape}・10題`,
-    board: B5,
+    board: mitoriBoard(g),
     targetSec: m.pace * 10,
     slides,
     gen: (mode: Mode, i: number, rng: Rng) =>
