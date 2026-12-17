@@ -8,6 +8,7 @@ import { playCount, playFlash, playNg, playOk, playSample, unlockAudio } from '.
 import { TECH_NAMES, useStore, weakTechs } from '../store'
 import type { Nav } from '../App'
 import { PlayBoard } from './Explain'
+import { useTapGuard } from '../components/useTapGuard'
 import { Session } from './Session'
 
 const B9: BoardSpec = { rods: 9, unit: 0 }
@@ -281,6 +282,13 @@ export function Flash({ nav }: { nav: Nav }) {
     return () => clearTimeout(t)
   }, [phase, visible, cur, nums.length, speed])
 
+  // 答えのOKの連打で「もう一回」が押されないように
+  const { guard, arm } = useTapGuard(0)
+  useEffect(() => {
+    if (phase === 'answer') arm(300)
+    if (phase === 'result') arm(800)
+  }, [phase, arm])
+
   const submit = () => {
     const sum = nums.reduce((a, b) => a + b, 0)
     const good = Number(input) === sum
@@ -333,13 +341,13 @@ export function Flash({ nav }: { nav: Nav }) {
           </div>
         )}
       </div>
-      {phase === 'answer' && <Keypad value={input} onChange={setInput} onSubmit={submit} />}
+      {phase === 'answer' && <Keypad value={input} onChange={guard(setInput)} onSubmit={guard(submit)} />}
       {phase === 'result' && (
         <div className="result-buttons">
-          <button className="btn primary big" onClick={start}>
+          <button className="btn primary big" onClick={guard(start)}>
             もう一回
           </button>
-          <button className="btn big" onClick={() => setPhase('setup')}>
+          <button className="btn big" onClick={guard(() => setPhase('setup'))}>
             設定を変える
           </button>
         </div>

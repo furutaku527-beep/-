@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Abacus } from '../components/Abacus'
 import { DemoPlayer } from '../components/DemoPlayer'
 import { Keypad } from '../components/Keypad'
+import { useTapGuard } from '../components/useTapGuard'
 import type { Mode } from '../content/types'
 import {
   type BoardSpec,
@@ -215,8 +216,12 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
   // お手本つきモードの進行
   const [si, setSi] = useState(0)
   const [mi, setMi] = useState(0)
-  // 「次へ」の二重実行（テストの自動送り＋ボタン）を防ぐ
+  // 「次へ」の二重実行を防ぐ
   const nexted = useRef(false)
+  // 問題が出た直後・答え合わせの直後は、少しの間タップを受け付けない（連打の押しまちがい防止）
+  const { guard, arm } = useTapGuard(400)
+  // 珠を一度も動かしていないときは答え合わせできない
+  const [touched, setTouched] = useState(false)
   const goNext = () => {
     if (nexted.current) return
     nexted.current = true
@@ -239,6 +244,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
       onAnswered(ok, plan)
     }
     setFeedback({ ok })
+    arm(600)
     setFlash(ok ? 'ok' : 'ng')
     ;(ok ? playOk : playNg)()
   }
@@ -275,6 +281,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
           const nextDigits = digits.slice()
           nextDigits[rod] = nd
           setDigits(nextDigits)
+          setTouched(true)
           setMessage(null)
           playBeadChange(cur, nd)
           if (newVal === gMove.to) advanceGuided(si, mi + 1)
@@ -289,6 +296,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
     const nextDigits = digits.slice()
     nextDigits[rod] = nd
     setDigits(nextDigits)
+    setTouched(true)
     playBeadChange(cur, nd)
   }
 
@@ -321,11 +329,11 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
       return
     }
     answer(ok)
-    if (ok && mode === 'test') setTimeout(goNext, 650)
   }
 
   const retry = () => {
     setDigits(initial)
+    setTouched(false)
     setInput('')
     setFeedback(null)
     setHintOn(false)
@@ -403,21 +411,21 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
           )}
           <div className="fb-buttons">
             {!feedback.ok && plan && (
-              <button className="btn" onClick={() => setDemo(true)}>
+              <button className="btn" onClick={guard(() => setDemo(true))}>
                 お手本を見る
               </button>
             )}
             {!feedback.ok && mode !== 'test' && (
-              <button className="btn" onClick={retry}>
+              <button className="btn" onClick={guard(retry)}>
                 もう一度
               </button>
             )}
             {feedback.ok && guided && plan && (
-              <button className="btn" onClick={() => setDemo(true)}>
+              <button className="btn" onClick={guard(() => setDemo(true))}>
                 お手本をもう一度
               </button>
             )}
-            <button className="btn primary" onClick={goNext}>
+            <button className="btn primary" onClick={guard(goNext)}>
               {isLast ? '結果を見る' : '次へ'}
             </button>
           </div>
@@ -427,25 +435,25 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
           <div className="pv-controls">
             <button
               className="btn"
-              onClick={() => {
+              onClick={guard(() => {
                 unlockAudio()
                 playClear(digits.reduce((a, d) => a + (d >= 5 ? 1 : 0) + (d % 5), 0))
                 setDigits(initial)
-              }}
+              })}
             >
               ご破算
             </button>
             {mode === 'practice' && plan && (
-              <button className={`btn ${hintOn ? 'on' : ''}`} onClick={() => setHintOn((h) => !h)}>
+              <button className={`btn ${hintOn ? 'on' : ''}`} onClick={guard(() => setHintOn((h) => !h))}>
                 💡 ヒント
               </button>
             )}
             {onSkip && (
-              <button className="btn" onClick={onSkip}>
+              <button className="btn" onClick={guard(onSkip)}>
                 とばす
               </button>
             )}
-            <button className="btn primary" onClick={check}>
+            <button className="btn primary" onClick={guard(check)} disabled={!touched}>
               {blind ? '解答する' : '答え合わせ'}
             </button>
           </div>
@@ -454,12 +462,12 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
         <>
           {onSkip && (
             <div className="pv-skip">
-              <button className="btn small" onClick={onSkip}>
+              <button className="btn small" onClick={guard(onSkip)}>
                 とばす →
               </button>
             </div>
           )}
-          <Keypad value={input} onChange={setInput} onSubmit={check} />
+          <Keypad value={input} onChange={guard(setInput)} onSubmit={guard(check)} />
         </>
       )}
 
@@ -475,7 +483,7 @@ export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, o
                 </div>
               ))}
               {step.moves.length === 0 && (
-                <button className="btn primary small" onClick={() => advanceGuided(si + 1, 0)}>
+                <button className="btn primary small" onClick={guard(() => advanceGuided(si + 1, 0))}>
                   わかった
                 </button>
               )}
@@ -540,6 +548,8 @@ function ResultView(props: Props & { score: number; total: number; timeMs: numbe
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // 直前の「結果を見る」の連打でボタンが押されないように
+  const { guard } = useTapGuard(800)
   return (
     <div className="screen result">
       <div className="result-card">
@@ -596,14 +606,14 @@ function ResultView(props: Props & { score: number; total: number; timeMs: numbe
       </div>
       <div className="result-buttons">
         {props.onNext && (
-          <button className={`btn big ${mode !== 'test' || passed ? 'primary' : ''}`} onClick={props.onNext}>
+          <button className={`btn big ${mode !== 'test' || passed ? 'primary' : ''}`} onClick={guard(props.onNext)}>
             {props.nextLabel ?? '次へ進む'}
           </button>
         )}
-        <button className="btn big" onClick={props.onRetry}>
+        <button className="btn big" onClick={guard(props.onRetry)}>
           もう一度
         </button>
-        <button className="btn big" onClick={props.onExit}>
+        <button className="btn big" onClick={guard(props.onExit)}>
           もどる
         </button>
       </div>

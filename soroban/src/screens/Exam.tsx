@@ -11,6 +11,7 @@ import {
 import { answerText, problemText } from '../logic/problems'
 import { playFail, playFanfare, unlockAudio } from '../sfx'
 import { examOf, prereqStatus, useStore } from '../store'
+import { useTapGuard } from '../components/useTapGuard'
 import { ProblemView } from './Session'
 
 function fmtTime(ms: number): string {
@@ -471,6 +472,7 @@ function ExamResult({
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const { guard } = useTapGuard(800)
 
   return (
     <div className="screen result">
@@ -542,10 +544,10 @@ function ExamResult({
         ))}
       </div>
       <div className="result-buttons">
-        <button className="btn big primary" onClick={onRetry}>
+        <button className="btn big primary" onClick={guard(onRetry)}>
           新しい問題でもう一度
         </button>
-        <button className="btn big" onClick={onExit}>
+        <button className="btn big" onClick={guard(onExit)}>
           もどる
         </button>
       </div>
