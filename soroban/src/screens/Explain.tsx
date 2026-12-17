@@ -81,7 +81,7 @@ function SlideView({ slide, lesson }: { slide: Slide; lesson: Lesson }) {
     <div className="slide">
       <RichText text={slide.body} />
       {slide.table && (
-        <table className="ctable">
+        <table className={`ctable ${slide.compact ? 'compact' : ''}`}>
           <thead>
             <tr>
               {slide.table[0].map((h, k) => (

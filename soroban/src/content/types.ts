@@ -3,7 +3,7 @@ import type { Rng } from '../logic/generator'
 import type { Problem } from '../logic/problems'
 
 export type Mode = 'guided' | 'practice' | 'test'
-export type CourseId = 'A' | 'B' | 'C'
+export type CourseId = 'A' | 'B' | 'C' | 'K'
 
 export interface Slide {
   title: string
@@ -19,6 +19,8 @@ export interface Slide {
   play?: boolean
   /** 表（1行目が見出し） */
   table?: string[][]
+  /** 表を小さめの文字・せまい余白で出す（列が多いとき） */
+  compact?: boolean
 }
 
 export interface Lesson {
@@ -41,6 +43,10 @@ export interface Lesson {
 export interface Stage {
   title: string
   lessons: Lesson[]
+  /** 検定対策：このステージの模擬検定（GradeDef の key） */
+  exam?: string
+  /** 検定対策：先に終えておきたいレッスン */
+  prereq?: string[]
 }
 
 export interface Course {

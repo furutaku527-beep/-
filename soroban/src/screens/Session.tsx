@@ -187,10 +187,16 @@ interface PVProps {
   isLast: boolean
   onAnswered: (ok: boolean, plan: Plan | null) => void
   onNext: () => void
+  /** 模擬検定：正解・不正解をその場で見せずに次へ進む */
+  blind?: boolean
+  /** そろばんを使わず、数字で答える（実物のそろばんや暗算で解く） */
+  keypad?: boolean
+  /** 模擬検定：この問題をとばす */
+  onSkip?: () => void
 }
 
-function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }: PVProps) {
-  const board = usesBoard(problem)
+export function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext, blind, keypad, onSkip }: PVProps) {
+  const board = usesBoard(problem) && !keypad
   const plan = useMemo(() => planOf(problem, spec), [problem, spec])
   const initial = useMemo<Digits>(
     () => (problem.kind === 'read' ? expectedDigits(problem, spec) : emptyDigits(spec.rods)),
@@ -305,6 +311,15 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
   const check = () => {
     unlockAudio()
     const ok = board ? checkBoard(problem, spec, digits) : Number(input) === numericAnswer(problem)
+    if (blind) {
+      if (!answered) {
+        setAnswered(true)
+        onAnswered(ok, plan)
+      }
+      playStep()
+      goNext()
+      return
+    }
     answer(ok)
     if (ok && mode === 'test') setTimeout(goNext, 650)
   }
@@ -335,7 +350,18 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
   return (
     <div className="pv">
       <div className="pv-problem">
-        {problem.kind === 'calc' ? (
+        {problem.kind === 'calc' && keypad ? (
+          // 数字で答えるときは検定の用紙のようにたて書き
+          <div className="terms vertical">
+            {problem.terms.map((t, i) => (
+              <div key={i} className="vrow">
+                <span className="vno">{i + 1}</span>
+                <span className="vsign">{t < 0 ? '−' : ''}</span>
+                <span className="vnum">{formatNumber(Math.abs(t))}</span>
+              </div>
+            ))}
+          </div>
+        ) : problem.kind === 'calc' ? (
           <div className="terms">
             {problem.terms.map((t, i) => (
               <span key={i} className={`term ${termIdx === i ? 'cur' : ''}`}>
@@ -353,7 +379,7 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
         )}
       </div>
 
-      {problem.kind !== 'quiz' && (
+      {problem.kind !== 'quiz' && (board || problem.kind === 'read') && (
         <Abacus
           digits={digits}
           spec={spec}
@@ -414,13 +440,27 @@ function ProblemView({ problem, spec, mode, places, isLast, onAnswered, onNext }
                 💡 ヒント
               </button>
             )}
+            {onSkip && (
+              <button className="btn" onClick={onSkip}>
+                とばす
+              </button>
+            )}
             <button className="btn primary" onClick={check}>
-              答え合わせ
+              {blind ? '解答する' : '答え合わせ'}
             </button>
           </div>
         )
       ) : (
-        <Keypad value={input} onChange={setInput} onSubmit={check} />
+        <>
+          {onSkip && (
+            <div className="pv-skip">
+              <button className="btn small" onClick={onSkip}>
+                とばす →
+              </button>
+            </div>
+          )}
+          <Keypad value={input} onChange={setInput} onSubmit={check} />
+        </>
       )}
 
       {/* 説明・メッセージ */}
