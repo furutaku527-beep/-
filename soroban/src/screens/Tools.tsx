@@ -9,6 +9,7 @@ import { TECH_NAMES, useStore, weakTechs } from '../store'
 import type { Nav } from '../App'
 import { PlayBoard } from './Explain'
 import { useTapGuard } from '../components/useTapGuard'
+import { BackupSection } from '../components/BackupSection'
 import { Session } from './Session'
 
 const B9: BoardSpec = { rods: 9, unit: 0 }
@@ -424,13 +425,15 @@ export function Settings({ nav }: { nav: Nav }) {
         </div>
         {toggle('位の名前を表示', 'placeLabels', '盤の下に「一・十・百…」を出す')}
 
+        <BackupSection />
+
         <div className="help">
           <h3>このアプリの進め方</h3>
           <p>各レッスンは ①説明 → ②お手本つき → ③練習 → ④合格テスト の順に進めます。テストは10問中9問正解で合格です。合格しなくても、どのレッスンにも自由に進めます。レッスン一覧で、各レッスンの進み具合（％）と4つの段階の達成度が見られます。</p>
           <h3>珠の動かし方</h3>
           <p>珠を指で上下に弾く（スワイプする）と、本物のそろばんと同じように動きます。タップでも動かせます：離れている1珠をタップするとその珠まで梁に寄り、付いている1珠をタップするとその珠から下が離れます。5珠はタップで付いたり離れたりします。</p>
           <h3>iPhoneのホーム画面に追加</h3>
-          <p>Safariでこのページを開き、共有ボタン（□↑）→「ホーム画面に追加」。アプリのように全画面で使え、オフラインでも動きます。学習の記録はこのiPhoneの中に保存されます。</p>
+          <p>Safariでこのページを開き、共有ボタン（□↑）→「ホーム画面に追加」。アプリのように全画面で使え、オフラインでも動きます。学習の記録はこのiPhoneの中に保存されます。新しいバージョンは、アプリを開くと自動で入ります（アイコンを入れ直す必要はありません。入れ直すと記録が消えるので注意）。</p>
           <h3>実物のそろばんと一緒に</h3>
           <p>実物のそろばんがあれば、アプリのお手本と同じ指使いで弾くと上達がぐっと速くなります。</p>
         </div>

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { ALL_LESSONS, courseOf, lessonsOf } from './content'
 import { type CourseId, type Lesson, type Mode, countOf } from './content/types'
+import { type BackupState, mergeBackup } from './logic/backup'
 import type { TechKey } from './logic/planner'
 
 export interface LessonProgress {
@@ -56,6 +57,8 @@ interface Store {
   /** コースごとに最後に開いたレッスン */
   lastLesson: Partial<Record<CourseId, string>>
   exams: Record<string, ExamRecord>
+  /** 最後にバックアップした日時（ISO） */
+  lastBackup: string | null
 
   markExplained: (id: string) => void
   recordSession: (lesson: Lesson, mode: Mode, score: number, total: number, timeMs: number, stars: number, passed: boolean) => void
@@ -65,6 +68,10 @@ interface Store {
   recordTech: (keys: Iterable<TechKey>, ok: boolean) => void
   /** 模擬検定の結果。passedName は合格した級（なければ null）、rank は級の順位（小さいほど上） */
   recordExam: (key: string, score: number, timeMs: number, timed: boolean, passedName: string | null, rankOf: (name: string) => number) => void
+  /** バックアップした日時を記録 */
+  markBackup: () => void
+  /** バックアップから戻す（今の記録と良い方を合わせる） */
+  restoreBackup: (s: BackupState, savedAt?: string) => void
   setPref: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void
   resetAll: () => void
 }
@@ -93,6 +100,7 @@ export const useStore = create<Store>()(
       streakDays: [],
       lastLesson: {},
       exams: {},
+      lastBackup: null,
 
       markExplained: (id) =>
         set((s) => ({
@@ -158,6 +166,17 @@ export const useStore = create<Store>()(
           const streakDays = s.streakDays.includes(d) ? s.streakDays : [...s.streakDays, d].slice(-400)
           return { exams: { ...s.exams, [key]: r }, streakDays }
         }),
+
+      markBackup: () => set({ lastBackup: new Date().toISOString() }),
+
+      restoreBackup: (bk, savedAt) =>
+        set((s) => ({
+          ...(mergeBackup(
+            { progress: s.progress, tech: s.tech, streakDays: s.streakDays, lastLesson: s.lastLesson, exams: s.exams },
+            bk,
+          ) as Partial<Store>),
+          lastBackup: savedAt && (!s.lastBackup || savedAt > s.lastBackup) ? savedAt : s.lastBackup,
+        })),
 
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
 

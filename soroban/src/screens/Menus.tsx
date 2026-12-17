@@ -57,6 +57,9 @@ export function Home({ nav }: { nav: Nav }) {
   const last = useStore((s) => s.lastLesson)
   const days = useStore((s) => s.streakDays.length)
   const exams = useStore((s) => s.exams)
+  const lastBackup = useStore((s) => s.lastBackup)
+  const hasRecord = Object.keys(progress).length > 0
+  const backupOld = hasRecord && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 7 * 24 * 3600 * 1000)
   const bestGrade = Object.values(exams)
     .map((r) => r.passed)
     .filter((n): n is string => !!n)
@@ -105,6 +108,12 @@ export function Home({ nav }: { nav: Nav }) {
         <div className="home-note">
           はじめての人は、コースAの1から順番に進めるのがおすすめです。どのレッスンも自由に選べて、テストに合格しなくても次に進めます。
         </div>
+      )}
+
+      {backupOld && (
+        <button className="home-backup" onClick={() => nav.push({ name: 'settings' })}>
+          💾 {lastBackup ? '最後のバックアップから1週間たちました' : '記録のバックアップをしておこう'}（設定 › 記録のバックアップ）
+        </button>
       )}
 
       <div className="tools">
