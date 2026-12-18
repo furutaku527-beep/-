@@ -47,6 +47,8 @@ interface Prefs {
   beadStyle: BeadStyle
   /** 盤の下に位の名前を出す */
   placeLabels: boolean
+  /** 問題を解いているとき、盤の上に「いまの盤」の数を出す */
+  liveValue: boolean
 }
 
 interface Store {
@@ -96,7 +98,7 @@ export const useStore = create<Store>()(
     (set) => ({
       progress: {},
       tech: {},
-      prefs: { sound: true, volume: 0.8, ignoreSilent: true, beadStyle: 'kaba', placeLabels: true },
+      prefs: { sound: true, volume: 0.8, ignoreSilent: true, beadStyle: 'kaba', placeLabels: true, liveValue: true },
       streakDays: [],
       lastLesson: {},
       exams: {},

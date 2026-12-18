@@ -368,7 +368,7 @@ export function Settings({ nav }: { nav: Nav }) {
   const prefs = useStore((s) => s.prefs)
   const setPref = useStore((s) => s.setPref)
   const resetAll = useStore((s) => s.resetAll)
-  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'ignoreSilent', desc: string) => (
+  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'ignoreSilent' | 'liveValue', desc: string) => (
     <label className="setting">
       <div>
         <div className="setting-label">{label}</div>
@@ -429,6 +429,11 @@ export function Settings({ nav }: { nav: Nav }) {
           </div>
         </div>
         {toggle('位の名前を表示', 'placeLabels', '盤の下に「一・十・百…」を出す')}
+        {toggle(
+          '「いまの盤」の数を表示',
+          'liveValue',
+          '珠を動かすたびに、盤の上に今の数を出す（形と数を結びつける練習）。読めるようになったらOFFにして、自分で読んでみよう',
+        )}
 
         <BackupSection />
 

@@ -27,6 +27,8 @@ interface Props {
   flash?: 'ok' | 'ng' | null
   showPlaces?: boolean
   showValue?: boolean
+  /** 問題を解いている途中の数として小さく出す（「いまの盤」） */
+  live?: boolean
   /** 1本の桁の最大幅(px) */
   maxRod?: number
   /** 盤（位の名前・指の案内・数の表示を含む）の高さの上限(px)。横画面で使う */
@@ -100,7 +102,7 @@ interface Drag {
   id: number
 }
 
-export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue, maxRod = 62, maxHeight }: Props) {
+export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue, live, maxRod = 62, maxHeight }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const beadStyle: BeadStyle = useStore((s) => s.prefs.beadStyle) ?? 'kaba'
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -110,7 +112,7 @@ export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue
   const usable = Math.max(0, width - 4)
   // 盤の高さは桁の間隔のおよそ5倍。位の名前・指の案内・数の表示の分を引いて高さからも上限を決める
   // 指の案内は出たり消えたりするので、いつもその分を空けておく（盤の大きさが変わらないように）
-  const extraH = (showPlaces ? 20 : 0) + 22 + (showValue ? 34 : 0)
+  const extraH = (showPlaces ? 20 : 0) + 22 + (showValue ? (live ? 28 : 34) : 0)
   const byHeight = maxHeight ? Math.floor((maxHeight - extraH) / 5.05) : Infinity
   const p = width ? Math.max(18, Math.min(maxRod, byHeight, Math.floor(usable / (spec.rods + 0.7)))) : 0 // 桁の間隔
   const side = Math.round(p * 0.35)
@@ -265,7 +267,14 @@ export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue
 
   return (
     <div className="ab-wrap" ref={ref}>
-      {showValue && <div className="ab-value">{formatNumber(valueFromDigits(digits, spec.unit))}</div>}
+      {showValue &&
+        (live ? (
+          <div className="ab-value live">
+            いまの盤<strong>{formatNumber(valueFromDigits(digits, spec.unit))}</strong>
+          </div>
+        ) : (
+          <div className="ab-value">{formatNumber(valueFromDigits(digits, spec.unit))}</div>
+        ))}
       {p > 0 && (
         <>
           <div
