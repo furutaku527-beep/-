@@ -6,6 +6,7 @@ import { gradeByKey } from '../content/kentei'
 import {
   type StepStatus,
   continueLesson,
+  courseComplete,
   examOf,
   lessonPercent,
   prereqStatus,
@@ -79,9 +80,10 @@ export function Home({ nav }: { nav: Nav }) {
         const passed = list.filter((l) => progressOf(progress, l.id).passed).length
         const pct = Math.round(list.reduce((a, l) => a + lessonPercent(l, progressOf(progress, l.id)), 0) / list.length)
         const cont = continueLesson(c.id, progress, last?.[c.id])
+        const complete = courseComplete(c.id, progress)
         const started = list.some((l) => lessonPercent(l, progressOf(progress, l.id)) > 0)
         return (
-          <div key={c.id} className={`course-card course-${c.id}`}>
+          <div key={c.id} className={`course-card course-${c.id} ${complete ? 'complete' : ''}`}>
             <button className="course-main" onClick={() => nav.push({ name: 'course', course: c.id })}>
               <div className="course-tag">{c.id === 'K' ? '検定' : `コース${c.id}`}</div>
               <div className="course-title">{c.title}</div>
@@ -96,6 +98,9 @@ export function Home({ nav }: { nav: Nav }) {
                 <div className="course-count">模擬検定：{bestGrade ? `${bestGrade} 合格ライン達成 🎉` : 'まだ合格ラインに届いていません'}</div>
               )}
             </button>
+            {complete && (
+              <div className="course-complete">🎉 コンプリート！ 好きなレッスンをいつでも復習できます</div>
+            )}
             {cont && (
               <button className="btn primary course-cont" onClick={() => nav.push({ name: 'lesson', id: cont.id })}>
                 {started ? 'つづきから' : 'はじめる'}：{cont.no}. {cont.title}
@@ -157,6 +162,12 @@ export function CourseView({ nav, id }: { nav: Nav; id: CourseId }) {
         <div className="bar-right" />
       </header>
       <div className="scroll">
+        {courseComplete(id, progress) && (
+          <div className="course-complete big">
+            🎉 {course.id === 'K' ? 'すべてのレッスン' : `コース${course.id}`}をコンプリートしました！
+            <div className="dim">どのレッスンも、何度でもやり直せます</div>
+          </div>
+        )}
         {course.id === 'K' && (
           <div className="tip">
             日商・日珠連の「珠算能力検定」と同じ形の問題で練習します。各級の「準備」にあるコースA〜Cのレッスンを先に進めておくと安心です。仕上げに本番と同じ題数・制限時間の<strong>模擬検定</strong>で力試し！

@@ -242,22 +242,35 @@ export function isUnlocked(): boolean {
   return true
 }
 
-/** コースの「つづきから」：最後に開いたレッスン（終わっていれば次）か、最初の未完了レッスン */
+/** レッスンが終わっている（テストに合格した、または4つの段階をすべてやった） */
+export function lessonDone(lesson: Lesson, p: LessonProgress): boolean {
+  return p.passed || lessonPercent(lesson, p) >= 100
+}
+
+/** コースのレッスンがすべて終わっている */
+export function courseComplete(courseId: CourseId, progress: Record<string, LessonProgress>): boolean {
+  return lessonsOf(courseOf(courseId)).every((l) => lessonDone(l, progressOf(progress, l.id)))
+}
+
+/**
+ * コースの「つづきから」：最後に開いたレッスンが終わっていなければそれ、
+ * 終わっていればその先の終わっていないレッスン（なければ最初の終わっていないレッスン）。
+ * すべて終わっていれば undefined（コンプリート）
+ */
 export function continueLesson(
   courseId: CourseId,
   progress: Record<string, LessonProgress>,
   last: string | undefined,
 ): Lesson | undefined {
   const list = lessonsOf(courseOf(courseId))
-  if (last) {
-    const i = list.findIndex((l) => l.id === last)
-    if (i >= 0) {
-      const l = list[i]
-      if (lessonPercent(l, progressOf(progress, l.id)) < 100 || !list[i + 1]) return l
-      return list[i + 1]
-    }
+  const open = (l: Lesson) => !lessonDone(l, progressOf(progress, l.id))
+  const i = last ? list.findIndex((l) => l.id === last) : -1
+  if (i >= 0) {
+    if (open(list[i])) return list[i]
+    const after = list.slice(i + 1).find(open)
+    if (after) return after
   }
-  return list.find((l) => lessonPercent(l, progressOf(progress, l.id)) < 100)
+  return list.find(open)
 }
 
 export function totalStars(progress: Record<string, LessonProgress>): number {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { lessonById } from '../src/content'
-import { EMPTY_PROGRESS, continueLesson, isUnlocked, lessonPercent, stepStatus } from '../src/store'
+import { courseOf, lessonById, lessonsOf } from '../src/content'
+import { EMPTY_PROGRESS, continueLesson, courseComplete, isUnlocked, lessonPercent, stepStatus } from '../src/store'
 import { beadAction } from '../src/logic/board'
 
 const a4 = lessonById('a4')!
@@ -28,6 +28,22 @@ describe('レッスンの進み具合', () => {
     expect(continueLesson('A', {}, 'a5')?.id).toBe('a5')
     const done = { ...EMPTY_PROGRESS, explained: true, guided: 3, practiced: 10, passed: true, bestScore: 10 }
     expect(continueLesson('A', { a5: done }, 'a5')?.id).toBe('a6')
+    // 次のレッスンも終わっていれば、その先の終わっていないレッスンへ
+    expect(continueLesson('A', { a5: done, a6: done }, 'a5')?.id).toBe('a7')
+    // 合格していれば、段階が残っていても終わったレッスン扱い
+    const passedOnly = { ...EMPTY_PROGRESS, passed: true, bestScore: 10 }
+    expect(continueLesson('A', { a5: passedOnly }, 'a5')?.id).toBe('a6')
+  })
+  it('最後のレッスンまで終わったら「つづきから」は出ずにコンプリート', () => {
+    const done = { ...EMPTY_PROGRESS, explained: true, guided: 3, practiced: 10, passed: true, bestScore: 10 }
+    const ids = lessonsOf(courseOf('A')).map((l) => l.id)
+    const all = Object.fromEntries(ids.map((id) => [id, done]))
+    expect(courseComplete('A', all)).toBe(true)
+    expect(continueLesson('A', all, ids[ids.length - 1])).toBeUndefined()
+    // 途中に1つ残っていれば、最後のレッスンからでもそこへ戻る
+    const some = { ...all, [ids[3]]: EMPTY_PROGRESS }
+    expect(courseComplete('A', some)).toBe(false)
+    expect(continueLesson('A', some, ids[ids.length - 1])?.id).toBe(ids[3])
   })
 })
 
