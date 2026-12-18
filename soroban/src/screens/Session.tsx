@@ -219,6 +219,7 @@ export function ProblemView({
 }: PVProps) {
   const board = usesBoard(problem) && !keypad
   const vp = useViewport()
+  const liveValue = useStore((s) => s.prefs.liveValue)
   const showsBoard = problem.kind !== 'quiz' && (board || problem.kind === 'read')
   const plan = useMemo(() => planOf(problem, spec), [problem, spec])
   const initial = useMemo<Digits>(
@@ -443,6 +444,9 @@ export function ProblemView({
           hint={shownHint}
           flash={flash}
           showPlaces={places}
+          // 珠を動かすたびに盤の数を出す（形と数を結びつける）。読む問題・わり算・模擬検定では出さない
+          showValue={board && liveValue && !blind && problem.kind !== 'read' && problem.kind !== 'div'}
+          live
           maxRod={vp.landscape ? 84 : rodLimit(spec, board, vp.h)}
           maxHeight={vp.landscape ? vp.h - 74 - reserveH : undefined}
         />

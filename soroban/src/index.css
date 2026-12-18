@@ -551,6 +551,22 @@ button {
   margin-bottom: 4px;
   color: var(--wood);
 }
+.ab-value.live {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dim);
+  margin-bottom: 2px;
+  height: 26px;
+}
+.ab-value.live strong {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--wood);
+  min-width: 2ch;
+}
 .ab-frame {
   position: relative;
   box-shadow:
