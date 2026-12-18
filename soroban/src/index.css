@@ -241,6 +241,26 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.course-complete {
+  margin: 0 12px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff3c4;
+  border: 1.5px solid #e6c14a;
+  color: #7a5a00;
+  font-size: 14px;
+  font-weight: 800;
+}
+.course-complete.big {
+  margin: 4px 0 12px;
+  font-size: 16px;
+  text-align: center;
+}
+.course-complete .dim {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
 .home-note {
   font-size: 13px;
   color: var(--dim);
