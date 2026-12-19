@@ -60,11 +60,14 @@ export function encodeBackup(b: BackupFile): string {
 
 /** 引き継ぎコード、またはバックアップファイルの中身（JSON）を読む */
 export function decodeBackup(text: string): BackupFile {
-  const t = text.trim().replace(/\s+/g, '')
+  // iPhone で貼り付けると、先頭が小文字（soroban1:）になったり、コロンが全角（：）になったり、
+  // 前後に別の文字や見えない文字が付いたりすることがあるので、ゆるく読む（中身の英数字はそのまま）
+  const cleaned = text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+  const m = cleaned.match(/soroban1\s*[:：]\s*([A-Za-z0-9+/=\s]+)/i)
   let json: string
-  if (t.startsWith(PREFIX)) {
+  if (m) {
     try {
-      json = fromBase64(t.slice(PREFIX.length))
+      json = fromBase64(m[1].replace(/\s+/g, ''))
     } catch {
       throw new Error('引き継ぎコードが途中で切れているか、まちがっています')
     }

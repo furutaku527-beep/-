@@ -34,6 +34,14 @@ describe('バックアップ', () => {
   it('JSONのファイルも読める／ちがう中身はエラー', () => {
     expect(decodeBackup(JSON.stringify(makeBackup(sample))).state).toEqual(sample)
     expect(() => decodeBackup('hello')).toThrow()
+  })
+  it('iPhone で貼り付けたときに先頭が小文字・全角コロン・前後に文字があっても読める', () => {
+    const code = encodeBackup(makeBackup(sample))
+    const body = code.slice('SOROBAN1:'.length)
+    expect(decodeBackup('soroban1:' + body).state).toEqual(sample)
+    expect(decodeBackup('Soroban1：' + body).state).toEqual(sample)
+    expect(decodeBackup('引き継ぎコード\n' + code + '\n')).toBeTruthy()
+    expect(decodeBackup('\u200B' + code.slice(0, 40) + '\n' + code.slice(40)).state).toEqual(sample)
     expect(() => decodeBackup('SOROBAN1:!!!')).toThrow()
     expect(() => decodeBackup('{"app":"other"}')).toThrow()
   })
