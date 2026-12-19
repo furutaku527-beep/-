@@ -9,6 +9,10 @@
  * iOS Safari 対策：
  * - 最初のユーザー操作で AudioContext を作り、無音を鳴らしてロックを解除する
  * - navigator.audioSession（Safari 16.4+）で「マナーモード中も鳴らす」に対応
+ * - アプリの切り替え・画面ロック・電話などのあと、iOS では AudioContext が
+ *   止まったまま（suspended / interrupted、ときには running のまま無音）になり、
+ *   resume しても戻らないことがある。そこで画面が隠れたら AudioContext を閉じ、
+ *   次の操作で作り直す。戻らないときも次の操作で作り直す
  */
 import { earthOf, heavenOf } from './logic/board'
 import { useStore } from './store'
@@ -16,6 +20,25 @@ import { useStore } from './store'
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noiseBuf: AudioBuffer | null = null
+/** 次の操作で AudioContext を作り直す */
+let stale = false
+
+function closeCtx(): void {
+  const old = ctx
+  ctx = null
+  master = null
+  noiseBuf = null
+  stale = false
+  if (old && old.state !== 'closed') old.close().catch(() => {})
+}
+
+if (typeof document !== 'undefined') {
+  // 画面が隠れたら閉じる（戻ってきたら、次にさわったときに新しく作る）
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') closeCtx()
+  })
+  window.addEventListener('pagehide', closeCtx)
+}
 
 function prefs() {
   return useStore.getState().prefs
@@ -35,6 +58,7 @@ function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null
   const pr = prefs()
   if (!pr.sound) return null
+  if (ctx && (stale || ctx.state === 'closed')) closeCtx()
   if (!ctx) {
     const AC =
       window.AudioContext ??
@@ -45,7 +69,16 @@ function getCtx(): AudioContext | null {
     master = ctx.createGain()
     master.connect(ctx.destination)
   }
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (ctx.state !== 'running') {
+    // suspended・interrupted（電話などの割り込み）から戻す。戻らなければ次の操作で作り直す
+    const c = ctx
+    c.resume().catch(() => {
+      if (ctx === c) stale = true
+    })
+    setTimeout(() => {
+      if (ctx === c && c.state !== 'running' && document.visibilityState === 'visible') stale = true
+    }, 400)
+  }
   master!.gain.value = Math.max(0, Math.min(1, pr.volume ?? 0.8)) * 1.4
   return ctx
 }
