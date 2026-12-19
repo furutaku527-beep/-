@@ -3,6 +3,7 @@ import { Keypad } from '../components/Keypad'
 import { ALL_TECHS } from '../content/courseA'
 import { type BoardSpec, formatNumber } from '../logic/board'
 import { genCalc, randNumber } from '../logic/generator'
+import { DIV_OPTS, FREE_DEFAULT, type FreeOpts, MUL_OPTS, freeBoard, freeProblem, freeTitle } from '../content/free'
 import type { Problem } from '../logic/problems'
 import { playCount, playFlash, playNg, playOk, playSample, unlockAudio } from '../sfx'
 import { TECH_NAMES, useStore, weakTechs } from '../store'
@@ -13,12 +14,6 @@ import { BackupSection } from '../components/BackupSection'
 import { Session } from './Session'
 
 const B5: BoardSpec = { rods: 5, unit: 0 }
-
-/** 答えが入る桁数＋1本の盤（最低5本）。軸が少ないほど珠が大きく弾きやすい */
-function boardFor(digits: number, terms: number): BoardSpec {
-  const max = terms * (10 ** digits - 1)
-  return { rods: Math.max(5, String(max).length + 1), unit: 0 }
-}
 
 function Bar({ nav, title, sub }: { nav: Nav; title: string; sub?: string }) {
   return (
@@ -76,29 +71,36 @@ export function FreeBoard({ nav }: { nav: Nav }) {
 
 // ───────────────────────── フリー練習 ─────────────────────────
 
+const FREE_KEY = 'soroban-free'
+
+/** 前回の条件をおぼえておく */
+function loadFree(): FreeOpts {
+  try {
+    return { ...FREE_DEFAULT, ...JSON.parse(localStorage.getItem(FREE_KEY) ?? '{}') }
+  } catch {
+    return FREE_DEFAULT
+  }
+}
+
 export function FreePractice({ nav }: { nav: Nav }) {
-  const [digits, setDigits] = useState(1)
-  const [terms, setTerms] = useState(3)
-  const [ops, setOps] = useState<'add' | 'mix'>('add')
-  const [count, setCount] = useState(10)
+  const [o, setO] = useState<FreeOpts>(loadFree)
+  const set = <K extends keyof FreeOpts>(k: K) => (v: FreeOpts[K]) => setO((cur) => ({ ...cur, [k]: v }))
+  useEffect(() => {
+    try {
+      localStorage.setItem(FREE_KEY, JSON.stringify(o))
+    } catch {
+      // 保存できなくても練習はできる
+    }
+  }, [o])
   const [run, setRun] = useState(0)
   const [problems, setProblems] = useState<Problem[] | null>(null)
 
   const start = () => {
     const list: Problem[] = []
-    for (let i = 0; i < count; i++)
-      list.push(
-        genCalc(
-          {
-            terms: [terms, terms],
-            digits: [Math.max(1, digits - 1), digits],
-            firstDigits: [digits, digits],
-            ops,
-            allow: ALL_TECHS,
-          },
-          boardFor(digits, terms),
-        ),
-      )
+    for (let i = 0; i < o.count; i++) list.push(freeProblem(o, i))
+    // 「いろいろ」は順番をまぜる
+    if (o.kind === 'mul' && o.mul === 'mix') list.sort(() => Math.random() - 0.5)
+    if (o.kind === 'div' && o.div === 'mix') list.sort(() => Math.random() - 0.5)
     setProblems(list)
     setRun((r) => r + 1)
   }
@@ -107,8 +109,8 @@ export function FreePractice({ nav }: { nav: Nav }) {
     return (
       <Session
         key={run}
-        title={`${digits}桁・${terms}口・${ops === 'add' ? '足し算' : '加減算'}`}
-        spec={boardFor(digits, terms)}
+        title={freeTitle(o)}
+        spec={freeBoard(o)}
         mode="practice"
         problems={problems}
         onRetry={start}
@@ -116,22 +118,74 @@ export function FreePractice({ nav }: { nav: Nav }) {
       />
     )
 
+  const yesNo = [
+    { v: 'no', t: 'なし' },
+    { v: 'yes', t: 'あり' },
+  ]
   return (
     <div className="screen">
       <Bar nav={nav} title="フリー練習" sub="自分で条件を決めて練習" />
       <div className="scroll">
-        <Choice label="桁数" value={digits} onChange={setDigits} options={[1, 2, 3, 4].map((v) => ({ v, t: `${v}桁` }))} />
-        <Choice label="口数（数の個数）" value={terms} onChange={setTerms} options={[2, 3, 5, 7, 10].map((v) => ({ v, t: `${v}口` }))} />
         <Choice
-          label="種類"
-          value={ops}
-          onChange={setOps}
+          label="種目"
+          value={o.kind}
+          onChange={set('kind')}
           options={[
-            { v: 'add', t: '足し算だけ' },
-            { v: 'mix', t: '足し算＋引き算' },
+            { v: 'calc', t: 'たし算・ひき算' },
+            { v: 'mul', t: 'かけ算' },
+            { v: 'div', t: 'わり算' },
+            { v: 'kuku', t: '九九クイズ' },
           ]}
         />
-        <Choice label="問題数" value={count} onChange={setCount} options={[5, 10, 20].map((v) => ({ v, t: `${v}問` }))} />
+        {o.kind === 'calc' && (
+          <>
+            <Choice label="桁数" value={o.digits} onChange={set('digits')} options={[1, 2, 3, 4].map((v) => ({ v, t: `${v}桁` }))} />
+            <Choice
+              label="口数（数の個数）"
+              value={o.terms}
+              onChange={set('terms')}
+              options={[2, 3, 5, 7, 10].map((v) => ({ v, t: `${v}口` }))}
+            />
+            <Choice
+              label="種類"
+              value={o.ops}
+              onChange={set('ops')}
+              options={[
+                { v: 'add', t: '足し算だけ' },
+                { v: 'mix', t: '足し算＋引き算' },
+              ]}
+            />
+          </>
+        )}
+        {o.kind === 'mul' && (
+          <>
+            <Choice label="桁数（かけられる数×かける数）" value={o.mul} onChange={set('mul')} options={MUL_OPTS} />
+            <Choice label="0を含む問題（305×4 など）" value={o.zero ? 'yes' : 'no'} onChange={(v) => set('zero')(v === 'yes')} options={yesNo} />
+          </>
+        )}
+        {o.kind === 'div' && (
+          <>
+            <Choice label="桁数（割る数・商）" value={o.div} onChange={set('div')} options={DIV_OPTS} />
+            <Choice label="あまりのある問題" value={o.remainder ? 'yes' : 'no'} onChange={(v) => set('remainder')(v === 'yes')} options={yesNo} />
+            <Choice label="商に0が入る問題（612÷3＝204 など）" value={o.zero ? 'yes' : 'no'} onChange={(v) => set('zero')(v === 'yes')} options={yesNo} />
+          </>
+        )}
+        {o.kind === 'kuku' && (
+          <Choice
+            label="種類（数字で答えます）"
+            value={o.kuku}
+            onChange={set('kuku')}
+            options={[
+              { v: 'mul', t: '九九' },
+              { v: 'div', t: 'わり算九九' },
+              { v: 'mix', t: 'まぜる' },
+            ]}
+          />
+        )}
+        <Choice label="問題数" value={o.count} onChange={set('count')} options={[5, 10, 20].map((v) => ({ v, t: `${v}問` }))} />
+        {(o.kind === 'mul' || o.kind === 'div') && (
+          <p className="tip">わからなくなったら「💡ヒント」や、間違えたときの「お手本」で確認できます。</p>
+        )}
         <button className="btn primary big" onClick={start}>
           スタート
         </button>
