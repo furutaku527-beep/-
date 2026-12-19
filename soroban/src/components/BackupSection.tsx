@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { type BackupState, decodeBackup, encodeBackup, makeBackup, summarize } from '../logic/backup'
+import { type BackupFile, type BackupState, decodeBackup, encodeBackup, makeBackup, summarize } from '../logic/backup'
 import { useStore } from '../store'
 
 function fmtDate(iso: string | null): string {
@@ -7,6 +7,12 @@ function fmtDate(iso: string | null): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 記録が何も入っていない（新しく入れたばかり） */
+function isEmpty(s: BackupState): boolean {
+  const m = summarize(s)
+  return m.lessons === 0 && m.days === 0 && Object.keys(s.exams).length === 0
 }
 
 function summaryText(s: BackupState): string {
@@ -29,12 +35,24 @@ export function BackupSection() {
   const [manualCode, setManualCode] = useState<string | null>(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [paste, setPaste] = useState('')
+  // 戻す前の確認（iPhone のホーム画面アプリでは確認ダイアログが出ないことがあるので、画面の中で確認する）
+  const [pending, setPending] = useState<BackupFile | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const current: BackupState = { progress, tech, streakDays, lastLesson, exams }
   const code = () => encodeBackup(makeBackup(current))
 
   const copyCode = async () => {
+    if (isEmpty(current)) {
+      // 新しく入れたほうでコピーしても空のコードになる（よくあるまちがい）
+      setManualCode(null)
+      setRestoreOpen(true)
+      setMsg({
+        ok: false,
+        text: 'ここにはまだ記録がありません。前のデータを移すときは、前に使っていたほう（Safari など）で「引き継ぎコードをコピー」して、ここでは下の欄に貼り付けて「コードから戻す」を押してください',
+      })
+      return
+    }
     const c = code()
     try {
       await navigator.clipboard.writeText(c)
@@ -72,21 +90,43 @@ export function BackupSection() {
   }
 
   const restoreFrom = (text: string) => {
+    setPending(null)
     try {
       const b = decodeBackup(text)
-      const when = b.savedAt ? `（${fmtDate(b.savedAt)} のバックアップ）` : ''
-      if (
-        !window.confirm(
-          `この記録を戻します${when}\n${summaryText(b.state)}\n\n今の記録は消えません。合格や星は、良い方が残ります。`,
-        )
-      )
+      if (isEmpty(b.state)) {
+        setMsg({
+          ok: false,
+          text: 'このコードには記録が入っていません。記録が残っているほう（Safari など）で「引き継ぎコードをコピー」したコードを貼り付けてください',
+        })
         return
-      restoreBackup(b.state, b.savedAt || undefined)
-      setPaste('')
-      setRestoreOpen(false)
-      setMsg({ ok: true, text: '記録を戻しました！' })
+      }
+      setMsg(null)
+      setPending(b)
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message })
+    }
+  }
+
+  const doRestore = () => {
+    if (!pending) return
+    restoreBackup(pending.state, pending.savedAt || undefined)
+    const now = useStore.getState()
+    setPending(null)
+    setPaste('')
+    setRestoreOpen(false)
+    setMsg({
+      ok: true,
+      text: `記録を戻しました！ 今の記録：${summaryText({ progress: now.progress, tech: now.tech, streakDays: now.streakDays, lastLesson: now.lastLesson, exams: now.exams })}`,
+    })
+  }
+
+  const pasteFromClipboard = async () => {
+    try {
+      const t = await navigator.clipboard.readText()
+      setPaste(t)
+      if (t.trim()) restoreFrom(t)
+    } catch {
+      setMsg({ ok: false, text: '貼り付けできませんでした。欄を長押しして「ペースト」してください' })
     }
   }
 
@@ -122,9 +162,15 @@ export function BackupSection() {
             className="backup-code"
             placeholder="ここに引き継ぎコード（SOROBAN1: で始まる文字）を貼り付け"
             value={paste}
-            onChange={(e) => setPaste(e.target.value)}
+            onChange={(e) => {
+              setPaste(e.target.value)
+              setPending(null)
+            }}
           />
           <div className="backup-buttons">
+            <button className="btn" onClick={pasteFromClipboard}>
+              📋 貼り付け
+            </button>
             <button className="btn primary" disabled={!paste.trim()} onClick={() => restoreFrom(paste)}>
               コードから戻す
             </button>
@@ -139,6 +185,26 @@ export function BackupSection() {
             style={{ display: 'none' }}
             onChange={(e) => onFile(e.target.files?.[0])}
           />
+        </div>
+      )}
+      {pending && (
+        <div className="backup-confirm">
+          <div className="setting-label">この記録を戻しますか？</div>
+          <div className="setting-desc">
+            {pending.savedAt ? `${fmtDate(pending.savedAt)} のバックアップ` : 'バックアップ'}
+            <br />
+            {summaryText(pending.state)}
+            <br />
+            今の記録は消えません。合格や星は、良い方が残ります。
+          </div>
+          <div className="backup-buttons">
+            <button className="btn primary" onClick={doRestore}>
+              戻す
+            </button>
+            <button className="btn" onClick={() => setPending(null)}>
+              やめる
+            </button>
+          </div>
         </div>
       )}
       {msg && <div className={`backup-msg ${msg.ok ? 'ok' : 'ng'}`}>{msg.text}</div>}

@@ -115,6 +115,12 @@ export function Home({ nav }: { nav: Nav }) {
         </div>
       )}
 
+      {!hasRecord && (
+        <button className="home-backup" onClick={() => nav.push({ name: 'settings' })}>
+          📥 Safari など別の開き方で使っていた記録は、引き継ぎコードで戻せます（設定 › 記録のバックアップ）
+        </button>
+      )}
+
       {backupOld && (
         <button className="home-backup" onClick={() => nav.push({ name: 'settings' })}>
           💾 {lastBackup ? '最後のバックアップから1週間たちました' : '記録のバックアップをしておこう'}（設定 › 記録のバックアップ）

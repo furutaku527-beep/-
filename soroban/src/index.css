@@ -1455,6 +1455,13 @@ button {
   flex-direction: column;
   gap: 6px;
 }
+.backup-confirm {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+  background: var(--card);
+}
 .backup-msg {
   font-size: 13px;
   font-weight: 700;
