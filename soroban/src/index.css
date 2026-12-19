@@ -1507,6 +1507,54 @@ button {
   text-align: center;
 }
 
+/* 盤を読んで入力する */
+.read-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.read-head .btn {
+  flex: none;
+}
+.pv-read .keypad-display {
+  min-height: 42px;
+  font-size: 24px;
+  padding: 3px 12px;
+}
+.pv-read .keypad-grid {
+  gap: 6px;
+  margin-top: 6px;
+}
+.pv-read .key {
+  padding: 7px 0;
+  font-size: 22px;
+}
+.read-head .btn.small {
+  padding: 6px 10px;
+}
+.fb-read {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.fb-read.ng {
+  color: var(--ng);
+  background: var(--card);
+  border: 1.5px solid var(--ng);
+  border-radius: 12px;
+  padding: 6px 8px;
+}
+.fb-read.ok {
+  color: var(--ok);
+}
+.fb-read strong {
+  font-size: 18px;
+}
+
 /* 間違えたとき：あなたの答えと正しい答え、つまずいたところ */
 .fb-pair {
   display: flex;
@@ -1694,6 +1742,29 @@ button {
   }
   .fb-mark {
     font-size: 19px;
+  }
+  /* 盤を読んで入力：右の列に収まるようにテンキーを小さく */
+  .read-head {
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  .read-head span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pv-read .keypad-display {
+    min-height: 32px;
+    font-size: 20px;
+    padding: 1px 10px;
+  }
+  .pv-read .keypad-grid {
+    gap: 4px;
+    margin-top: 4px;
+  }
+  .pv-read .key {
+    padding: 2px 0;
+    font-size: 18px;
   }
   /* 横画面ではボタンを1列にして、つまずいた説明の場所を空ける */
   .fb-buttons {
