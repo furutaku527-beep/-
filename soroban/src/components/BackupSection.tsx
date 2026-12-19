@@ -161,6 +161,11 @@ export function BackupSection() {
           <textarea
             className="backup-code"
             placeholder="ここに引き継ぎコード（SOROBAN1: で始まる文字）を貼り付け"
+            // iPhone の自動修正で文字が変わらないように
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
             value={paste}
             onChange={(e) => {
               setPaste(e.target.value)
