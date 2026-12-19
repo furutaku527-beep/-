@@ -49,6 +49,8 @@ interface Prefs {
   placeLabels: boolean
   /** 問題を解いているとき、盤の上に「いまの盤」の数を出す */
   liveValue: boolean
+  /** 答え合わせの前に、盤の数を自分で読んで入力する */
+  readBack: boolean
 }
 
 interface Store {
@@ -98,7 +100,7 @@ export const useStore = create<Store>()(
     (set) => ({
       progress: {},
       tech: {},
-      prefs: { sound: true, volume: 0.8, ignoreSilent: true, beadStyle: 'kaba', placeLabels: true, liveValue: true },
+      prefs: { sound: true, volume: 0.8, ignoreSilent: true, beadStyle: 'kaba', placeLabels: true, liveValue: true, readBack: false },
       streakDays: [],
       lastLesson: {},
       exams: {},

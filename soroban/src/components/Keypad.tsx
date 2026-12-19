@@ -5,11 +5,13 @@ interface Props {
   onChange: (v: string) => void
   onSubmit: () => void
   disabled?: boolean
+  /** 何も入力していないときの案内 */
+  placeholder?: string
 }
 
 const KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'del', '0', 'ok']
 
-export function Keypad({ value, onChange, onSubmit, disabled }: Props) {
+export function Keypad({ value, onChange, onSubmit, disabled, placeholder = '答えを入力' }: Props) {
   const press = (k: string) => {
     if (disabled) return
     unlockAudio()
@@ -21,7 +23,7 @@ export function Keypad({ value, onChange, onSubmit, disabled }: Props) {
   }
   return (
     <div className="keypad">
-      <div className="keypad-display">{value === '' ? <span className="ph">答えを入力</span> : Number(value).toLocaleString('ja-JP')}</div>
+      <div className="keypad-display">{value === '' ? <span className="ph">{placeholder}</span> : Number(value).toLocaleString('ja-JP')}</div>
       <div className="keypad-grid">
         {KEYS.map((k) => (
           <button

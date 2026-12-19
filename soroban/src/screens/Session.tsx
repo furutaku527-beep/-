@@ -16,6 +16,7 @@ import {
   heavenOf,
   sameDigits,
   beadAction,
+  valueFromDigits,
 } from '../logic/board'
 import { type Diagnosis, boardAnswerText, diagnose, diagnosisLines } from '../logic/mistake'
 import { type Plan, planStates, techKeysOf } from '../logic/planner'
@@ -220,6 +221,7 @@ export function ProblemView({
   const board = usesBoard(problem) && !keypad
   const vp = useViewport()
   const liveValue = useStore((s) => s.prefs.liveValue)
+  const readBack = useStore((s) => s.prefs.readBack)
   const showsBoard = problem.kind !== 'quiz' && (board || problem.kind === 'read')
   const plan = useMemo(() => planOf(problem, spec), [problem, spec])
   const initial = useMemo<Digits>(
@@ -227,6 +229,8 @@ export function ProblemView({
     [problem, spec],
   )
   const guided = mode === 'guided' && board && !!plan
+  // 答え合わせの前に、盤の数を自分で読んで入力する（設定）
+  const readMode = board && readBack && !guided
 
   const [digits, setDigits] = useState<Digits>(initial)
   const [input, setInput] = useState('')
@@ -251,6 +255,15 @@ export function ProblemView({
   const { guard, arm } = useTapGuard(400)
   // 珠を一度も動かしていないときは答え合わせできない
   const [touched, setTouched] = useState(false)
+  // 盤を読んで入力しているところ／その結果
+  const [reading, setReading] = useState(false)
+  const [readInput, setReadInput] = useState('')
+  const [readResult, setReadResult] = useState<null | { input: number; board: number; ok: boolean }>(null)
+  // 入力欄が画面の外に出る小さい画面では、テンキーが見えるところまで動かす
+  const readRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (reading) readRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [reading])
   const goNext = () => {
     if (nexted.current) return
     nexted.current = true
@@ -271,9 +284,11 @@ export function ProblemView({
   const [firstOk, setFirstOk] = useState<boolean | null>(null)
   const givenText = () =>
     board ? boardAnswerText(problem, spec, digits) : input === '' ? '（空欄）' : formatNumber(Number(input))
-  const answer = (ok: boolean) => {
-    const given = ok ? answerText(problem, spec) : givenText()
-    setMiss(ok ? null : { given, diag: board && plan ? diagnose(plan, history.current, spec) : null })
+  /** given：表示する「あなたの答え」／boardOk：盤の計算は合っている（読み間違いだけ） */
+  const answer = (ok: boolean, opts: { given?: string; boardOk?: boolean } = {}) => {
+    const given = ok ? answerText(problem, spec) : (opts.given ?? givenText())
+    const diag = board && plan && !opts.boardOk ? diagnose(plan, history.current, spec) : null
+    setMiss(ok ? null : { given, diag })
     if (!answered) {
       setAnswered(true)
       setFirstOk(ok)
@@ -356,20 +371,52 @@ export function ProblemView({
 
   const check = () => {
     unlockAudio()
+    if (readMode) {
+      // まず盤を読んで入力してもらう
+      setReading(true)
+      setReadInput('')
+      setHintOn(false)
+      arm(300)
+      playStep()
+      return
+    }
     const ok = board ? checkBoard(problem, spec, digits) : Number(input) === numericAnswer(problem)
+    finish(ok)
+  }
+
+  const finish = (ok: boolean, opts: { given?: string; boardOk?: boolean } = {}) => {
     if (blind) {
       if (!answered) {
         setAnswered(true)
-        onAnswered(ok, plan, ok ? answerText(problem, spec) : givenText())
+        onAnswered(ok, plan, ok ? answerText(problem, spec) : (opts.given ?? givenText()))
       }
       playStep()
       goNext()
       return
     }
-    answer(ok)
+    answer(ok, opts)
+  }
+
+  // 盤を読んで入力した数で答え合わせ（盤の計算と読みの両方が合っていれば正解）
+  const submitRead = () => {
+    unlockAudio()
+    const boardOk = checkBoard(problem, spec, digits)
+    const value = valueFromDigits(digits, spec.unit) // わり算は商（一の位から左）
+    const typed = Number(readInput)
+    const readOk = typed === value
+    setReading(false)
+    setReadResult({ input: typed, board: value, ok: readOk })
+    finish(boardOk && readOk, {
+      boardOk,
+      // 盤は合っていて読み間違えたときは、入力した数を「あなたの答え」にする
+      given: boardOk ? formatNumber(typed) : undefined,
+    })
   }
 
   const retry = () => {
+    setReading(false)
+    setReadInput('')
+    setReadResult(null)
     setDigits(initial)
     history.current = [initial]
     setMiss(null)
@@ -440,14 +487,16 @@ export function ProblemView({
         <Abacus
           digits={digits}
           spec={spec}
-          onTap={board && !feedback ? onTap : undefined}
+          onTap={board && !feedback && !reading ? onTap : undefined}
           hint={shownHint}
           flash={flash}
           showPlaces={places}
           // 珠を動かすたびに盤の数を出す（形と数を結びつける）。読む問題・わり算・模擬検定では出さない
-          showValue={board && liveValue && !blind && problem.kind !== 'read' && problem.kind !== 'div'}
+          // 盤を読んで入力する設定のときは、読む練習なので出さない
+          showValue={board && liveValue && !readMode && !blind && problem.kind !== 'read' && problem.kind !== 'div'}
           live
-          maxRod={vp.landscape ? 84 : rodLimit(spec, board, vp.h)}
+          // 入力するときはテンキーが収まるように少し小さく
+          maxRod={vp.landscape ? 84 : rodLimit(spec, board && !reading, vp.h)}
           maxHeight={vp.landscape ? vp.h - 74 - reserveH : undefined}
         />
       )}
@@ -463,6 +512,14 @@ export function ProblemView({
                 : '「もう一度」で同じ問題を解き直せます（テストの採点は×のまま）'}
             </div>
           )}
+          {readResult && !readResult.ok && (
+            <div className="fb-read ng">
+              📖 盤の読み間違い：入力 <strong>{formatNumber(readResult.input)}</strong> → 盤は{' '}
+              <strong>{formatNumber(readResult.board)}</strong>
+              {miss && !miss.diag && <div className="fb-note">そろばんの計算は合っています。盤をよく見て読もう</div>}
+            </div>
+          )}
+          {readResult?.ok && <div className="fb-read ok">📖 盤の読み：⭕ {formatNumber(readResult.board)}</div>}
           {!feedback.ok && (
             <div className="fb-answer">
               <div className="fb-pair">
@@ -529,6 +586,23 @@ export function ProblemView({
               ))}
             </div>
           )}
+        </div>
+      ) : board && reading ? (
+        <div className="pv-input pv-read" ref={readRef}>
+          <div className="read-head">
+            <span>
+              {problem.kind === 'div' ? '盤の商を読んで入力しよう' : '盤の数を読んで入力しよう'}
+            </span>
+            <button className="btn small" onClick={guard(() => setReading(false))}>
+              ← 盤に戻る
+            </button>
+          </div>
+          <Keypad
+            value={readInput}
+            onChange={guard(setReadInput)}
+            onSubmit={guard(submitRead)}
+            placeholder={problem.kind === 'div' ? '盤の商を入力' : '盤の数を入力'}
+          />
         </div>
       ) : board ? (
         !guided && (

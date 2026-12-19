@@ -422,7 +422,7 @@ export function Settings({ nav }: { nav: Nav }) {
   const prefs = useStore((s) => s.prefs)
   const setPref = useStore((s) => s.setPref)
   const resetAll = useStore((s) => s.resetAll)
-  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'ignoreSilent' | 'liveValue', desc: string) => (
+  const toggle = (label: string, k: 'sound' | 'placeLabels' | 'ignoreSilent' | 'liveValue' | 'readBack', desc: string) => (
     <label className="setting">
       <div>
         <div className="setting-label">{label}</div>
@@ -487,6 +487,11 @@ export function Settings({ nav }: { nav: Nav }) {
           '「いまの盤」の数を表示',
           'liveValue',
           '珠を動かすたびに、盤の上に今の数を出す（形と数を結びつける練習）。読めるようになったらOFFにして、自分で読んでみよう',
+        )}
+        {toggle(
+          '答えは盤を読んで入力する',
+          'readBack',
+          'ONにすると、「答え合わせ」のあとに盤の数を自分で読んでテンキーで入力します（わり算は商）。計算と読みの両方が合っていれば正解。ONの間は「いまの盤」の数は出ません',
         )}
 
         <BackupSection />
