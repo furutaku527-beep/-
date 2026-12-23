@@ -27,6 +27,7 @@ export function BackupSection() {
   const streakDays = useStore((s) => s.streakDays)
   const lastLesson = useStore((s) => s.lastLesson)
   const exams = useStore((s) => s.exams)
+  const image = useStore((s) => s.image)
   const lastBackup = useStore((s) => s.lastBackup)
   const markBackup = useStore((s) => s.markBackup)
   const restoreBackup = useStore((s) => s.restoreBackup)
@@ -39,7 +40,7 @@ export function BackupSection() {
   const [pending, setPending] = useState<BackupFile | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const current: BackupState = { progress, tech, streakDays, lastLesson, exams }
+  const current: BackupState = { progress, tech, streakDays, lastLesson, exams, image }
   const code = () => encodeBackup(makeBackup(current))
 
   const copyCode = async () => {
@@ -116,7 +117,7 @@ export function BackupSection() {
     setRestoreOpen(false)
     setMsg({
       ok: true,
-      text: `記録を戻しました！ 今の記録：${summaryText({ progress: now.progress, tech: now.tech, streakDays: now.streakDays, lastLesson: now.lastLesson, exams: now.exams })}`,
+      text: `記録を戻しました！ 今の記録：${summaryText(now)}`,
     })
   }
 

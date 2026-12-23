@@ -5,6 +5,7 @@ import type { Rng } from './logic/generator'
 import { type Problem, problemKey } from './logic/problems'
 import { gradeByKey } from './content/kentei'
 import { Exam } from './screens/Exam'
+import { ImageTraining } from './screens/ImageTraining'
 import { Explain } from './screens/Explain'
 import { CourseView, Home, LessonView } from './screens/Menus'
 import { Session } from './screens/Session'
@@ -22,6 +23,7 @@ export type Route =
   | { name: 'free' }
   | { name: 'review' }
   | { name: 'flash' }
+  | { name: 'image' }
   | { name: 'settings' }
   | { name: 'exam'; key: string }
 
@@ -118,6 +120,8 @@ export default function App() {
       return <Review nav={nav} />
     case 'flash':
       return <Flash nav={nav} />
+    case 'image':
+      return <ImageTraining nav={nav} />
     case 'settings':
       return <Settings nav={nav} />
     case 'exam': {

@@ -18,6 +18,7 @@ const sample: BackupState = {
   streakDays: ['2026-12-1', '2026-12-2'],
   lastLesson: { A: 'a2' },
   exams: { '10': { attempts: 2, bestScore: 130, bestTimeMs: 900000, passed: '9級', recent: [{ score: 130, timed: true, date: '2026-12-2' }] } },
+  image: { read: { level: 4, best: 3, played: 20, correct: 16 } },
 }
 
 describe('バックアップ', () => {
@@ -53,6 +54,7 @@ describe('バックアップ', () => {
       streakDays: ['2026-12-2', '2026-12-3'],
       lastLesson: { A: 'a3' },
       exams: {},
+      image: {},
     }
     const m = mergeBackup(now, sample)
     expect(m.progress.a1).toEqual(P({ explained: true, guided: 4, practiced: 12, passed: true, stars: 2, bestScore: 10, bestTimeMs: 40000 }))
@@ -64,7 +66,7 @@ describe('バックアップ', () => {
     expect(m.lastLesson.A).toBe('a3')
     expect(m.exams['10'].passed).toBe('9級')
     // 空の状態（入れ直した直後）に戻すと、そのまま復元される
-    const empty: BackupState = { progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {} }
+    const empty: BackupState = { progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {} }
     expect(mergeBackup(empty, sample)).toEqual(sample)
     expect(summarize(sample)).toEqual({ lessons: 2, passed: 1, stars: 2, days: 2 })
   })

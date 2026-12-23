@@ -140,6 +140,9 @@ export function Home({ nav }: { nav: Nav }) {
         <button className="tool" onClick={() => nav.push({ name: 'flash' })}>
           <span className="tool-icon">⚡</span>フラッシュ暗算
         </button>
+        <button className="tool" onClick={() => nav.push({ name: 'image' })}>
+          <span className="tool-icon">👁️</span>イメージ練習
+        </button>
         <button className="tool" onClick={() => nav.push({ name: 'settings' })}>
           <span className="tool-icon">⚙️</span>設定・使い方
         </button>

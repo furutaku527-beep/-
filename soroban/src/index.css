@@ -1562,6 +1562,55 @@ button {
   font-size: 18px;
 }
 
+/* ───── イメージ練習 ───── */
+.image-card {
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.image-name {
+  font-size: 18px;
+  font-weight: 800;
+}
+.image-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.image-level .btn {
+  flex: none;
+  width: 44px;
+  font-size: 18px;
+}
+.image-level-text {
+  flex: 1;
+  text-wrap: balance;
+  text-align: center;
+  min-height: 56px;
+}
+/* 盤を見せる・数を出す・答えるで盤の位置が動かないように、高さをそろえる */
+.image-pv > .pv-problem {
+  min-height: 48px;
+}
+.image-op {
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 900;
+  color: var(--wood);
+  font-variant-numeric: tabular-nums;
+}
+.image-change {
+  font-weight: 800;
+}
+.image-pv .read-head {
+  min-height: 32px;
+}
+
 /* 間違えたとき：あなたの答えと正しい答え、つまずいたところ */
 .fb-pair {
   display: flex;

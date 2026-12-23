@@ -6,7 +6,7 @@
  * 引き継ぎコード（文字列）やファイルに書き出しておけば、いつでも戻せる。
  * 戻すときは今の記録と「良い方」を合わせるので、古いバックアップで記録が減ることはない。
  */
-import type { ExamRecord, LessonProgress, TechStat } from '../store'
+import type { ExamRecord, ImageRecord, LessonProgress, TechStat } from '../store'
 
 export interface BackupState {
   progress: Record<string, LessonProgress>
@@ -14,6 +14,8 @@ export interface BackupState {
   streakDays: string[]
   lastLesson: Partial<Record<string, string>>
   exams: Record<string, ExamRecord>
+  /** イメージ練習 */
+  image: Partial<Record<string, ImageRecord>>
 }
 
 export interface BackupFile {
@@ -36,6 +38,7 @@ export function makeBackup(state: BackupState, now = new Date()): BackupFile {
       streakDays: state.streakDays,
       lastLesson: state.lastLesson,
       exams: state.exams,
+      image: state.image,
     },
   }
 }
@@ -97,6 +100,8 @@ export function decodeBackup(text: string): BackupFile {
       streakDays: Array.isArray(s.streakDays) ? s.streakDays : [],
       lastLesson: s.lastLesson ?? {},
       exams: s.exams ?? {},
+      // 前のバージョンのバックアップには入っていない
+      image: s.image ?? {},
     },
   }
 }
@@ -149,7 +154,14 @@ export function mergeBackup(cur: BackupState, bk: BackupState): BackupState {
   const streakDays = [...new Set([...cur.streakDays, ...bk.streakDays])].slice(-400)
   const exams = { ...cur.exams }
   for (const [k, e] of Object.entries(bk.exams)) exams[k] = mergeExam(exams[k], e)
-  return { progress, tech, streakDays, lastLesson: { ...bk.lastLesson, ...cur.lastLesson }, exams }
+  const image = { ...cur.image }
+  for (const [k, r] of Object.entries(bk.image)) {
+    if (!r) continue
+    const c = image[k]
+    // 今のレベルはたくさん練習したほう、最高レベルは高いほう
+    image[k] = c ? { ...(r.played > c.played ? r : c), best: Math.max(c.best, r.best) } : r
+  }
+  return { progress, tech, streakDays, lastLesson: { ...bk.lastLesson, ...cur.lastLesson }, exams, image }
 }
 
 /** 記録がどのくらいあるか（確認表示用） */
