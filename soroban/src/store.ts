@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { ALL_LESSONS, courseOf, lessonsOf } from './content'
 import { type CourseId, type Lesson, type Mode, countOf } from './content/types'
 import { type BackupState, mergeBackup } from './logic/backup'
+import { type DayLog, type FreeRecord, dateKey } from './logic/growth'
 import type { ImageKind } from './content/image'
 import type { TechKey } from './logic/planner'
 
@@ -75,6 +76,10 @@ interface Store {
   lastLesson: Partial<Record<CourseId, string>>
   exams: Record<string, ExamRecord>
   image: Partial<Record<ImageKind, ImageRecord>>
+  /** 毎日の練習量（日付ごと） */
+  daily: Record<string, DayLog>
+  /** フリー練習の記録（条件ごと） */
+  free: Record<string, FreeRecord>
   /** 最後にバックアップした日時（ISO） */
   lastBackup: string | null
 
@@ -86,6 +91,9 @@ interface Store {
   recordTech: (keys: Iterable<TechKey>, ok: boolean) => void
   /** 模擬検定の結果。passedName は合格した級（なければ null）、rank は級の順位（小さいほど上） */
   recordExam: (key: string, score: number, timeMs: number, timed: boolean, passedName: string | null, rankOf: (name: string) => number) => void
+  /** 1問答えるごとに、今日の練習量に足す（どの練習でも） */
+  recordDaily: (ok: boolean, ms: number) => void
+  saveFree: (key: string, r: FreeRecord) => void
   /** イメージ練習のレベルを自分で選ぶ */
   setImageLevel: (kind: ImageKind, level: number) => void
   /** イメージ練習の1問の結果。level は解いたレベル、next は次のレベル。helped はもう一度見たとき */
@@ -123,6 +131,8 @@ export const useStore = create<Store>()(
       lastLesson: {},
       exams: {},
       image: {},
+      daily: {},
+      free: {},
       lastBackup: null,
 
       markExplained: (id) =>
@@ -190,6 +200,21 @@ export const useStore = create<Store>()(
           return { exams: { ...s.exams, [key]: r }, streakDays }
         }),
 
+      recordDaily: (ok, ms) =>
+        set((s) => {
+          const k = dateKey(new Date())
+          const [n, good, sec] = s.daily[k] ?? [0, 0, 0]
+          // 置きっぱなしにした問題で時間がふくらまないように、1問10分まで
+          const add = Math.min(600, ms / 1000)
+          const d = today()
+          return {
+            daily: { ...s.daily, [k]: [n + 1, good + (ok ? 1 : 0), Math.round((sec + add) * 10) / 10] },
+            streakDays: s.streakDays.includes(d) ? s.streakDays : [...s.streakDays, d].slice(-400),
+          }
+        }),
+
+      saveFree: (key, r) => set((s) => ({ free: { ...s.free, [key]: r } })),
+
       setImageLevel: (kind, level) =>
         set((s) => ({ image: { ...s.image, [kind]: { ...(s.image[kind] ?? EMPTY_IMAGE), level } } })),
 
@@ -216,7 +241,7 @@ export const useStore = create<Store>()(
       restoreBackup: (bk, savedAt) =>
         set((s) => ({
           ...(mergeBackup(
-            { progress: s.progress, tech: s.tech, streakDays: s.streakDays, lastLesson: s.lastLesson, exams: s.exams, image: s.image },
+            { progress: s.progress, tech: s.tech, streakDays: s.streakDays, lastLesson: s.lastLesson, exams: s.exams, image: s.image, daily: s.daily, free: s.free },
             bk,
           ) as Partial<Store>),
           lastBackup: savedAt && (!s.lastBackup || savedAt > s.lastBackup) ? savedAt : s.lastBackup,
@@ -224,7 +249,7 @@ export const useStore = create<Store>()(
 
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
 
-      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {} }),
+      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {}, daily: {}, free: {} }),
     }),
     {
       name: 'soroban-dojo',

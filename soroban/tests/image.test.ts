@@ -79,7 +79,7 @@ describe('レベルの上げ下げ', () => {
 })
 
 describe('イメージ練習の記録のバックアップ', () => {
-  const base: BackupState = { progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {} }
+  const base: BackupState = { progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {}, daily: {}, free: {} }
   const rec = { level: 5, best: 4, played: 30, correct: 24 }
   it('引き継ぎコードに入り、多く練習したほうを残して合わさる', () => {
     const back = decodeBackup(encodeBackup(makeBackup({ ...base, image: { read: rec } }))).state

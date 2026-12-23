@@ -12,7 +12,7 @@ import { answerText, problemText } from '../logic/problems'
 import { playFail, playFanfare, unlockAudio } from '../sfx'
 import { examOf, prereqStatus, useStore } from '../store'
 import { useTapGuard } from '../components/useTapGuard'
-import { ProblemView } from './Session'
+import { type AnswerInfo, ProblemView } from './Session'
 
 function fmtTime(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -215,6 +215,7 @@ function ExamRun({
   const items = useMemo(() => makeExam(grade), [grade])
   const places = useStore((s) => s.prefs.placeLabels)
   const recordExam = useStore((s) => s.recordExam)
+  const recordDaily = useStore((s) => s.recordDaily)
   const [idx, setIdx] = useState(0)
   const [answers, setAnswers] = useState<Answer[]>(() => items.map(() => null))
   const answersRef = useRef(answers)
@@ -276,8 +277,11 @@ function ExamRun({
 
   // 間違えた問題の「あなたの答え」
   const givens = useRef<string[]>([])
-  const onAnswered = (ok: boolean, _plan: unknown, given: string) => {
-    if (answersRef.current[idx] !== true && answersRef.current[idx] !== false) givens.current[idx] = given
+  const onAnswered = (ok: boolean, _plan: unknown, given: string, info: AnswerInfo) => {
+    if (answersRef.current[idx] !== true && answersRef.current[idx] !== false) {
+      givens.current[idx] = given
+      recordDaily(ok, info.ms)
+    }
     setAnswer(ok)
   }
 

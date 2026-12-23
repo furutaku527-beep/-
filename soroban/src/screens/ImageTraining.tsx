@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Nav } from '../App'
 import { Abacus } from '../components/Abacus'
 import { Keypad } from '../components/Keypad'
+import { useSolveClock } from '../components/useSolveClock'
 import { useTapGuard } from '../components/useTapGuard'
 import { useViewport } from '../components/useViewport'
 import {
@@ -141,6 +142,7 @@ interface Row {
 
 function ImageRun({ kind, onRetry, onExit }: { kind: ImageKind; onRetry: () => void; onExit: () => void }) {
   const recordImage = useStore((s) => s.recordImage)
+  const recordDaily = useStore((s) => s.recordDaily)
   const [state, setState] = useState<LevelState>(() => ({
     level: clampLevel(kind, (useStore.getState().image[kind] ?? EMPTY_IMAGE).level),
     streak: 0,
@@ -178,11 +180,12 @@ function ImageRun({ kind, onRetry, onExit }: { kind: ImageKind; onRetry: () => v
         kind={kind}
         problem={problem}
         isLast={idx + 1 >= IMAGE_COUNT}
-        onAnswered={(given, ok, helped) => {
+        onAnswered={(given, ok, helped, ms) => {
           const next = stepLevel(kind, state, ok, helped)
           setState({ level: next.level, streak: next.streak })
           setRows((r) => [...r, { problem, given, ok }])
           recordImage(kind, level, ok, helped, next.level)
+          recordDaily(ok, ms)
           return next.change
         }}
         onNext={() => {
@@ -206,7 +209,7 @@ function ImageQuestion({
   problem: ImageProblem
   isLast: boolean
   /** 判定を記録して、レベルの変化を返す */
-  onAnswered: (given: number, ok: boolean, helped: boolean) => -1 | 0 | 1
+  onAnswered: (given: number, ok: boolean, helped: boolean, ms: number) => -1 | 0 | 1
   onNext: () => void
 }) {
   const vp = useViewport()
@@ -229,6 +232,7 @@ function ImageQuestion({
   const nexted = useRef(false)
 
   const { guard, arm } = useTapGuard(400)
+  const clock = useSolveClock()
 
   const first = useMemo(() => digitsFromValue(terms[0], IMAGE_BOARD), [terms])
   const final = useMemo(() => digitsFromValue(answer, IMAGE_BOARD), [answer])
@@ -284,7 +288,7 @@ function ImageQuestion({
     const given = blind ? valueFromDigits(digits, IMAGE_BOARD.unit) : Number(input)
     const ok = given === answer
     const plan = blind && !ok ? planOf({ kind: 'calc', terms }, IMAGE_BOARD) : null
-    const change = onAnswered(given, ok, helped)
+    const change = onAnswered(given, ok, helped, clock())
     setResult({ given, ok, change, diag: plan ? diagnose(plan, history.current, IMAGE_BOARD) : null })
     setPeek(false)
     setPhase('done')

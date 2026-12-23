@@ -6,6 +6,7 @@
  * 引き継ぎコード（文字列）やファイルに書き出しておけば、いつでも戻せる。
  * 戻すときは今の記録と「良い方」を合わせるので、古いバックアップで記録が減ることはない。
  */
+import { type DayLog, type FreeRecord, mergeDaily, mergeFree } from './growth'
 import type { ExamRecord, ImageRecord, LessonProgress, TechStat } from '../store'
 
 export interface BackupState {
@@ -16,6 +17,10 @@ export interface BackupState {
   exams: Record<string, ExamRecord>
   /** イメージ練習 */
   image: Partial<Record<string, ImageRecord>>
+  /** 毎日の練習量 */
+  daily: Record<string, DayLog>
+  /** フリー練習の記録（条件ごと） */
+  free: Record<string, FreeRecord>
 }
 
 export interface BackupFile {
@@ -39,6 +44,8 @@ export function makeBackup(state: BackupState, now = new Date()): BackupFile {
       lastLesson: state.lastLesson,
       exams: state.exams,
       image: state.image,
+      daily: state.daily,
+      free: state.free,
     },
   }
 }
@@ -102,6 +109,8 @@ export function decodeBackup(text: string): BackupFile {
       exams: s.exams ?? {},
       // 前のバージョンのバックアップには入っていない
       image: s.image ?? {},
+      daily: s.daily ?? {},
+      free: s.free ?? {},
     },
   }
 }
@@ -161,7 +170,18 @@ export function mergeBackup(cur: BackupState, bk: BackupState): BackupState {
     // 今のレベルはたくさん練習したほう、最高レベルは高いほう
     image[k] = c ? { ...(r.played > c.played ? r : c), best: Math.max(c.best, r.best) } : r
   }
-  return { progress, tech, streakDays, lastLesson: { ...bk.lastLesson, ...cur.lastLesson }, exams, image }
+  const free = { ...cur.free }
+  for (const [k, r] of Object.entries(bk.free)) free[k] = mergeFree(free[k], r)
+  return {
+    progress,
+    tech,
+    streakDays,
+    lastLesson: { ...bk.lastLesson, ...cur.lastLesson },
+    exams,
+    image,
+    daily: mergeDaily(cur.daily, bk.daily),
+    free,
+  }
 }
 
 /** 記録がどのくらいあるか（確認表示用） */
