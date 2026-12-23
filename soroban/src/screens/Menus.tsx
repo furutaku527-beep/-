@@ -59,7 +59,7 @@ export function Home({ nav }: { nav: Nav }) {
   const days = useStore((s) => s.streakDays.length)
   const exams = useStore((s) => s.exams)
   const lastBackup = useStore((s) => s.lastBackup)
-  const hasRecord = Object.keys(progress).length > 0
+  const hasRecord = Object.keys(progress).length > 0 || days > 0
   const backupOld = hasRecord && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 7 * 24 * 3600 * 1000)
   const bestGrade = Object.values(exams)
     .map((r) => r.passed)
@@ -142,6 +142,9 @@ export function Home({ nav }: { nav: Nav }) {
         </button>
         <button className="tool" onClick={() => nav.push({ name: 'image' })}>
           <span className="tool-icon">👁️</span>イメージ練習
+        </button>
+        <button className="tool" onClick={() => nav.push({ name: 'growth' })}>
+          <span className="tool-icon">📈</span>成長の記録
         </button>
         <button className="tool" onClick={() => nav.push({ name: 'settings' })}>
           <span className="tool-icon">⚙️</span>設定・使い方

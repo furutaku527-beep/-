@@ -1,9 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Keypad } from '../components/Keypad'
 import { ALL_TECHS } from '../content/courseA'
 import { type BoardSpec, formatNumber } from '../logic/board'
 import { genCalc, randNumber } from '../logic/generator'
-import { DIV_OPTS, FREE_DEFAULT, type FreeOpts, MUL_OPTS, freeBoard, freeProblem, freeTitle } from '../content/free'
+import {
+  DIV_OPTS,
+  FREE_DEFAULT,
+  type FreeOpts,
+  MUL_OPTS,
+  freeBoard,
+  freeKey,
+  freeLabel,
+  freePar,
+  freeProblem,
+  freeTitle,
+} from '../content/free'
+import { type FreeOutcome, addRun, fmtMs, problemScore } from '../logic/growth'
 import type { Problem } from '../logic/problems'
 import { playCount, playFlash, playNg, playOk, playSample, unlockAudio } from '../sfx'
 import { TECH_NAMES, useStore, weakTechs } from '../store'
@@ -11,7 +23,8 @@ import type { Nav } from '../App'
 import { PlayBoard } from './Explain'
 import { useTapGuard } from '../components/useTapGuard'
 import { BackupSection } from '../components/BackupSection'
-import { Session } from './Session'
+import { TrendChart } from '../components/TrendChart'
+import { Session, type SessionResult } from './Session'
 
 const B5: BoardSpec = { rods: 5, unit: 0 }
 
@@ -30,7 +43,7 @@ export function Bar({ nav, title, sub }: { nav: Nav; title: string; sub?: string
   )
 }
 
-function Choice<T extends string | number>({
+export function Choice<T extends string | number>({
   label,
   value,
   options,
@@ -95,7 +108,22 @@ export function FreePractice({ nav }: { nav: Nav }) {
   const [run, setRun] = useState(0)
   const [problems, setProblems] = useState<Problem[] | null>(null)
 
+  const key = freeKey(o)
+  const rec = useStore((s) => s.free[key])
+  const saveFree = useStore((s) => s.saveFree)
+  const [outcome, setOutcome] = useState<FreeOutcome | null>(null)
+  const onRecord = (r: SessionResult) => {
+    const par = freePar(o)
+    const score = r.answers.reduce((a, x) => a + problemScore(x.ok, x.hinted, x.ms, par), 0)
+    const ms = Math.round(r.answers.reduce((a, x) => a + x.ms, 0))
+    const perfect = r.answers.every((x) => x.ok && !x.hinted)
+    const res = addRun(rec, { at: Date.now(), score, ms, ok: r.score, n: r.total }, freeLabel(o), perfect)
+    saveFree(key, res.record)
+    setOutcome(res.outcome)
+  }
+
   const start = () => {
+    setOutcome(null)
     const list: Problem[] = []
     for (let i = 0; i < o.count; i++) list.push(freeProblem(o, i))
     // 「いろいろ」は順番をまぜる
@@ -113,6 +141,8 @@ export function FreePractice({ nav }: { nav: Nav }) {
         spec={freeBoard(o)}
         mode="practice"
         problems={problems}
+        onRecord={onRecord}
+        resultExtra={outcome && <FreeResult o={o} outcome={outcome} />}
         onRetry={start}
         onExit={() => setProblems(null)}
       />
@@ -186,10 +216,99 @@ export function FreePractice({ nav }: { nav: Nav }) {
         {(o.kind === 'mul' || o.kind === 'div') && (
           <p className="tip">わからなくなったら「💡ヒント」や、間違えたときの「お手本」で確認できます。</p>
         )}
+        <div className="free-best">
+          {rec ? (
+            <>
+              <div className="growth-tiles">
+                <div className="growth-tile">
+                  <div className="gt-label">🏆 ハイスコア</div>
+                  <div className="gt-value">{rec.bestScore.toLocaleString()}</div>
+                </div>
+                <div className="growth-tile">
+                  <div className="gt-label">⏱ ベストタイム</div>
+                  <div className="gt-value">{rec.bestTimeMs === null ? '—' : fmtMs(rec.bestTimeMs)}</div>
+                </div>
+              </div>
+              <button className="btn small" onClick={() => nav.push({ name: 'growth', freeKey: key })}>
+                📈 成長グラフ（{rec.plays}回の記録）
+              </button>
+            </>
+          ) : (
+            <div className="setting-desc">
+              🏆 この条件はまだ記録がありません。最後まで解くと、ハイスコアが残ります。
+            </div>
+          )}
+        </div>
         <button className="btn primary big" onClick={start}>
           スタート
         </button>
       </div>
+    </div>
+  )
+}
+
+/** フリー練習の結果：スコア・ハイスコアとの差・上位5回・直近のグラフ */
+function FreeResult({ o, outcome }: { o: FreeOpts; outcome: FreeOutcome }) {
+  const rec = useStore((s) => s.free[freeKey(o)])
+  const { run, prevBest, newBest, prevTimeMs, newTime } = outcome
+  if (!rec) return null
+  const day = (at: number) => {
+    const d = new Date(at)
+    return `${d.getMonth() + 1}/${d.getDate()}`
+  }
+  return (
+    <div className="free-result">
+      <div className="fr-score">
+        <span>スコア</span> {run.score.toLocaleString()}
+      </div>
+      <div className={`result-msg ${newBest ? 'ok' : ''}`}>
+        {newBest
+          ? prevBest === null
+            ? '🎉 はじめての記録！ 次はこれを超えよう'
+            : `🎉 ハイスコア更新！ ＋${(run.score - prevBest).toLocaleString()}点`
+          : run.score === 0
+            ? 'くり返すほど上手くなるよ'
+            : run.score === prevBest
+              ? 'ハイスコアに並びました！'
+              : `ハイスコアまで あと${((prevBest ?? 0) - run.score).toLocaleString()}点`}
+      </div>
+      <div className="result-time">
+        タイム {fmtMs(run.ms)}（1問 平均{(run.ms / run.n / 1000).toFixed(1)}秒）
+      </div>
+      {newTime && prevTimeMs !== null && (
+        <div className="result-msg ok">⏱ ベストタイム更新！ {((prevTimeMs - run.ms) / 1000).toFixed(1)}秒 速くなった</div>
+      )}
+      {rec.top.length > 0 && (
+        <ol className="fr-top">
+          {rec.top.map((t, i) => (
+            <li key={t.at} className={t.at === run.at ? 'me' : ''}>
+              <span>{i + 1}位</span>
+              <strong>{t.score.toLocaleString()}</strong>
+              <span>
+                {t.ok}/{t.n}・{fmtMs(t.ms)}
+              </span>
+              <span>{t.at === run.at ? '今回' : day(t.at)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {rec.recent.length > 1 && (
+        <>
+          <div className="choice-label">直近{rec.recent.length}回のスコア</div>
+          <TrendChart
+            kind="line"
+            name="直近のスコア"
+            slots={rec.recent.map((r, i) => ({
+              tick: i === rec.recent.length - 1 ? '今回' : day(r.at),
+              label: `${day(r.at)}・${r.ok}/${r.n}・${fmtMs(r.ms)}`,
+              v: r.score,
+            }))}
+            fmt={(v) => `${v.toLocaleString()}点`}
+            fmtTick={(v) => v.toLocaleString()}
+          />
+        </>
+      )}
+      <div className="result-tip">タイムは問題を解いている時間だけです（解説を読む時間は入りません）</div>
     </div>
   )
 }
@@ -302,8 +421,12 @@ export function Flash({ nav }: { nav: Nav }) {
   const [input, setInput] = useState('')
   const [ok, setOk] = useState(false)
 
+  const recordDaily = useStore((s) => s.recordDaily)
+  const startedAt = useRef(0)
+
   const start = () => {
     unlockAudio()
+    startedAt.current = Date.now()
     const list = Array.from({ length: terms }, () => randNumber([digits, digits]))
     setNums(list)
     setCur(-1)
@@ -353,6 +476,7 @@ export function Flash({ nav }: { nav: Nav }) {
     const sum = nums.reduce((a, b) => a + b, 0)
     const good = Number(input) === sum
     setOk(good)
+    recordDaily(good, Date.now() - startedAt.current)
     ;(good ? playOk : playNg)()
     setPhase('result')
   }

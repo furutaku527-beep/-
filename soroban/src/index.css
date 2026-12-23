@@ -1562,6 +1562,172 @@ button {
   font-size: 18px;
 }
 
+/* ───── 成長の記録・フリー練習のスコア ───── */
+.growth-card,
+.free-best {
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.growth-title {
+  font-size: 17px;
+  font-weight: 800;
+}
+.growth-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+}
+.growth-tiles:has(> :nth-child(4)) {
+  grid-template-columns: 1fr 1fr;
+}
+.growth-tile {
+  background: var(--card2);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.gt-label {
+  font-size: 12px;
+  color: var(--dim);
+}
+.gt-value {
+  font-size: 20px;
+  font-weight: 800;
+}
+.growth-select {
+  display: block;
+}
+.growth-select .choice-label {
+  display: block;
+}
+.growth-select select {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--card2);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.growth-table summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dim);
+  padding: 6px 0;
+  cursor: pointer;
+}
+.growth-table .ctable {
+  width: 100%;
+}
+.growth-table .ctable :is(th, td) {
+  padding: 7px 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chart {
+  width: 100%;
+  min-width: 0;
+}
+.chart svg {
+  display: block;
+  touch-action: pan-y;
+  outline-offset: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chart svg:focus:not(:focus-visible) {
+  outline: none;
+}
+.chart-read {
+  font-size: 13px;
+  color: var(--dim);
+  min-height: 26px;
+  text-align: left;
+}
+.chart-read strong {
+  font-size: 18px;
+  color: var(--text);
+  margin-right: 4px;
+}
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart-tick {
+  font-size: 11px;
+  fill: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.chart-cross {
+  stroke: var(--dim);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.chart-bar {
+  fill: var(--accent);
+  opacity: 0.72;
+}
+.chart-bar.on {
+  opacity: 1;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chart-dot {
+  fill: var(--accent);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+.free-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fr-score {
+  font-size: 34px;
+  font-weight: 900;
+}
+.fr-score span {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.fr-top {
+  list-style: none;
+  text-align: left;
+}
+.fr-top li {
+  display: grid;
+  grid-template-columns: 34px 62px 1fr auto;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--dim);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.fr-top strong {
+  font-size: 16px;
+  color: var(--text);
+}
+.fr-top li.me {
+  background: var(--ok-soft);
+  color: var(--text);
+  font-weight: 700;
+}
+
 /* ───── イメージ練習 ───── */
 .image-card {
   background: var(--card);

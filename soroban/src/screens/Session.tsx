@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Abacus } from '../components/Abacus'
 import { DemoPlayer } from '../components/DemoPlayer'
 import { Keypad } from '../components/Keypad'
+import { useSolveClock } from '../components/useSolveClock'
 import { useTapGuard } from '../components/useTapGuard'
 import { useViewport } from '../components/useViewport'
 import type { Mode } from '../content/types'
@@ -39,6 +40,16 @@ export interface SessionResult {
   timeMs: number
   stars: number
   passed: boolean
+  /** 1問ごとの結果 */
+  answers: AnswerInfo[]
+}
+
+export interface AnswerInfo {
+  ok: boolean
+  /** 問題が出てから答えるまでの時間（解説を読む時間や、別のアプリを見ている時間は入らない） */
+  ms: number
+  /** 💡ヒントを使った */
+  hinted: boolean
 }
 
 interface Props {
@@ -56,6 +67,8 @@ interface Props {
   onExit: () => void
   onNext?: () => void
   nextLabel?: string
+  /** 結果画面に、点数とタイムのかわりに出すもの（フリー練習のスコア） */
+  resultExtra?: React.ReactNode
 }
 
 const MODE_LABEL: Record<Mode, string> = {
@@ -73,6 +86,7 @@ export function Session(props: Props) {
   const { spec, mode, problems } = props
   const places = useStore((s) => s.prefs.placeLabels)
   const recordTech = useStore((s) => s.recordTech)
+  const recordDaily = useStore((s) => s.recordDaily)
 
   const [idx, setIdx] = useState(0)
   const [results, setResults] = useState<boolean[]>([])
@@ -102,14 +116,18 @@ export function Session(props: Props) {
     }
     setEndMs(timeMs)
     setDone(true)
-    props.onRecord?.({ score, total, timeMs, stars, passed })
+    props.onRecord?.({ score, total, timeMs, stars, passed, answers: answers.current })
   }
 
   const resultsRef = useRef<boolean[]>([])
   // 間違えた問題の「あなたの答え」
   const givens = useRef<string[]>([])
-  const onAnswered = (ok: boolean, given: string) => {
+  const answers = useRef<AnswerInfo[]>([])
+  const onAnswered = (given: string, info: AnswerInfo) => {
     if (resultsRef.current.length > idx) return
+    const { ok } = info
+    answers.current = [...answers.current, info]
+    recordDaily(ok, info.ms)
     givens.current[idx] = given
     resultsRef.current = [...resultsRef.current, ok]
     setResults(resultsRef.current)
@@ -166,8 +184,8 @@ export function Session(props: Props) {
         mode={mode}
         places={places}
         isLast={idx + 1 >= problems.length}
-        onAnswered={(ok, plan, given) => {
-          onAnswered(ok, given)
+        onAnswered={(ok, plan, given, info) => {
+          onAnswered(given, info)
           if (plan && problem.kind === 'calc') recordTech(techKeysOf(plan), ok)
         }}
         onNext={next}
@@ -193,7 +211,7 @@ interface PVProps {
   places: boolean
   isLast: boolean
   /** given：あなたの答え（表示用の文字） */
-  onAnswered: (ok: boolean, plan: Plan | null, given: string) => void
+  onAnswered: (ok: boolean, plan: Plan | null, given: string, info: AnswerInfo) => void
   onNext: () => void
   /** 模擬検定：正解・不正解をその場で見せずに次へ進む */
   blind?: boolean
@@ -239,6 +257,8 @@ export function ProblemView({
   const [message, setMessage] = useState<string | null>(null)
   const [flash, setFlash] = useState<'ok' | 'ng' | null>(null)
   const [hintOn, setHintOn] = useState(false)
+  const hinted = useRef(false)
+  const clock = useSolveClock()
   const [demo, setDemo] = useState(false)
   // お手本をどの手順から見せるか（つまずいたところから見るとき）
   const [demoFrom, setDemoFrom] = useState(0)
@@ -292,7 +312,7 @@ export function ProblemView({
     if (!answered) {
       setAnswered(true)
       setFirstOk(ok)
-      onAnswered(ok, plan, given)
+      onAnswered(ok, plan, given, { ok, ms: clock(), hinted: hinted.current })
     }
     setFeedback({ ok })
     arm(600)
@@ -388,7 +408,11 @@ export function ProblemView({
     if (blind) {
       if (!answered) {
         setAnswered(true)
-        onAnswered(ok, plan, ok ? answerText(problem, spec) : (opts.given ?? givenText()))
+        onAnswered(ok, plan, ok ? answerText(problem, spec) : (opts.given ?? givenText()), {
+          ok,
+          ms: clock(),
+          hinted: hinted.current,
+        })
       }
       playStep()
       goNext()
@@ -619,7 +643,13 @@ export function ProblemView({
               ご破算
             </button>
             {mode === 'practice' && plan && (
-              <button className={`btn ${hintOn ? 'on' : ''}`} onClick={guard(() => setHintOn((h) => !h))}>
+              <button
+                className={`btn ${hintOn ? 'on' : ''}`}
+                onClick={guard(() => {
+                  hinted.current = true
+                  setHintOn((h) => !h)
+                })}
+              >
                 💡 ヒント
               </button>
             )}
@@ -737,7 +767,7 @@ function ResultView(
           {score}
           <span>/{total}</span>
         </div>
-        <div className="result-time">タイム {fmtTime(timeMs)}</div>
+        {props.resultExtra ?? <div className="result-time">タイム {fmtTime(timeMs)}</div>}
         {mode === 'test' && (
           <>
             <div className="result-stars">
@@ -767,7 +797,7 @@ function ResultView(
             {!passed && <div className="result-tip">間違えた問題は「練習」の💡ヒントやお手本で確認しよう</div>}
           </>
         )}
-        {mode !== 'test' && (
+        {mode !== 'test' && !props.resultExtra && (
           <div className="result-msg ok">
             {score === total ? 'パーフェクト！' : score >= total * 0.7 ? 'いい調子！' : 'くり返すほど上手くなるよ'}
           </div>
@@ -791,7 +821,7 @@ function ResultView(
             {props.nextLabel ?? '次へ進む'}
           </button>
         )}
-        <button className="btn big" onClick={guard(props.onRetry)}>
+        <button className={`btn big ${props.resultExtra ? 'primary' : ''}`} onClick={guard(props.onRetry)}>
           もう一度
         </button>
         <button className="btn big" onClick={guard(props.onExit)}>

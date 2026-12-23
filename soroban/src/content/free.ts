@@ -78,6 +78,43 @@ export function freeTitle(o: FreeOpts): string {
   return `${o.digits}桁・${o.terms}口・${o.ops === 'add' ? '足し算' : '加減算'}`
 }
 
+/** 記録を分ける条件の名前（あまり・0のありなし、問題数まで） */
+export function freeLabel(o: FreeOpts): string {
+  const extra = [freeRemainder(o) && 'あまりあり', freeZero(o) && '0あり'].filter(Boolean).map((t) => `・${t}`)
+  return `${freeTitle(o)}${extra.join('')}・${o.count}問`
+}
+
+// 0やあまりが出ようのない条件では、選んでいても記録を分けない
+const freeZero = (o: FreeOpts) => o.zero && ((o.kind === 'mul' && o.mul !== '1x1') || (o.kind === 'div' && !o.div.endsWith('-1')))
+const freeRemainder = (o: FreeOpts) => o.kind === 'div' && o.remainder
+
+/** 記録を分ける条件のキー */
+export function freeKey(o: FreeOpts): string {
+  const z = freeZero(o) ? 'z' : ''
+  const main =
+    o.kind === 'calc'
+      ? `${o.digits}-${o.terms}-${o.ops}`
+      : o.kind === 'mul'
+        ? `${o.mul}${z}`
+        : o.kind === 'div'
+          ? `${o.div}${freeRemainder(o) ? 'r' : ''}${z}`
+          : o.kuku
+  return `${o.kind}:${main}:${o.count}`
+}
+
+/** 速さボーナスの目安の時間（1問、ミリ秒）。ちょうどこの時間で解くとボーナス100点 */
+export function freePar(o: FreeOpts): number {
+  const avg = (keys: string[], sec: (a: number, b: number) => number) =>
+    keys.reduce((t, k) => {
+      const [a, b] = k.split(/[x-]/).map(Number)
+      return t + sec(a, b)
+    }, 0) / keys.length
+  if (o.kind === 'mul') return 1000 * avg(o.mul === 'mix' ? MUL_MIX : [o.mul], (a, b) => 2 + 3 * a * b)
+  if (o.kind === 'div') return 1000 * avg(o.div === 'mix' ? DIV_MIX : [o.div], (b, q) => 3 + q * (2 + 2 * b))
+  if (o.kind === 'kuku') return 2500
+  return 1500 * o.digits * o.terms
+}
+
 export function freeBoard(o: FreeOpts): BoardSpec {
   if (o.kind === 'mul') return B7
   if (o.kind === 'div') return D9

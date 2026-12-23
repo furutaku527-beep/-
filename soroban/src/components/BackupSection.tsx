@@ -28,6 +28,8 @@ export function BackupSection() {
   const lastLesson = useStore((s) => s.lastLesson)
   const exams = useStore((s) => s.exams)
   const image = useStore((s) => s.image)
+  const daily = useStore((s) => s.daily)
+  const free = useStore((s) => s.free)
   const lastBackup = useStore((s) => s.lastBackup)
   const markBackup = useStore((s) => s.markBackup)
   const restoreBackup = useStore((s) => s.restoreBackup)
@@ -40,7 +42,7 @@ export function BackupSection() {
   const [pending, setPending] = useState<BackupFile | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const current: BackupState = { progress, tech, streakDays, lastLesson, exams, image }
+  const current: BackupState = { progress, tech, streakDays, lastLesson, exams, image, daily, free }
   const code = () => encodeBackup(makeBackup(current))
 
   const copyCode = async () => {
@@ -59,7 +61,7 @@ export function BackupSection() {
       await navigator.clipboard.writeText(c)
       markBackup()
       setManualCode(null)
-      setMsg({ ok: true, text: '引き継ぎコードをコピーしました。メモアプリなどに貼り付けて保存しておこう' })
+      setMsg({ ok: true, text: '引き継ぎコードをコピーしました。メモアプリなどに貼り付けて保存しておこう（記録が増えるとコードも長くなります。LINEなどで送るときは「ファイルに保存」が確実です）' })
     } catch {
       // コピーできないときは、選んでコピーしてもらう
       setManualCode(c)
