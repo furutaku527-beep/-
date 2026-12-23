@@ -15,7 +15,7 @@ import { Session } from './Session'
 
 const B5: BoardSpec = { rods: 5, unit: 0 }
 
-function Bar({ nav, title, sub }: { nav: Nav; title: string; sub?: string }) {
+export function Bar({ nav, title, sub }: { nav: Nav; title: string; sub?: string }) {
   return (
     <header className="bar">
       <button className="back" onClick={nav.back}>

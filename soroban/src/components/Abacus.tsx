@@ -33,6 +33,8 @@ interface Props {
   maxRod?: number
   /** 盤（位の名前・指の案内・数の表示を含む）の高さの上限(px)。横画面で使う */
   maxHeight?: number
+  /** 珠の濃さ（0 で見えない。見えなくてもさわれる） */
+  beadOpacity?: number
 }
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -102,7 +104,7 @@ interface Drag {
   id: number
 }
 
-export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue, live, maxRod = 62, maxHeight }: Props) {
+export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue, live, maxRod = 62, maxHeight, beadOpacity = 1 }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const beadStyle: BeadStyle = useStore((s) => s.prefs.beadStyle) ?? 'kaba'
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -361,7 +363,7 @@ export function Abacus({ digits, spec, onTap, hint, flash, showPlaces, showValue
               <rect x={side} y={rail} width={p * 0.25} height={H - rail * 2} fill={`url(#${id('innerLeft')})`} />
 
               {rodEls}
-              {beads}
+              <g opacity={beadOpacity}>{beads}</g>
 
               {/* 梁 */}
               <rect x={side - 1} y={beamY} width={W - side * 2 + 2} height={beamH} fill={`url(#${id('wood')})`} />

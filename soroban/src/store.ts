@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { ALL_LESSONS, courseOf, lessonsOf } from './content'
 import { type CourseId, type Lesson, type Mode, countOf } from './content/types'
 import { type BackupState, mergeBackup } from './logic/backup'
+import type { ImageKind } from './content/image'
 import type { TechKey } from './logic/planner'
 
 export interface LessonProgress {
@@ -35,6 +36,18 @@ export interface ExamRecord {
 
 export const EMPTY_EXAM: ExamRecord = { attempts: 0, bestScore: 0, bestTimeMs: null, passed: null, recent: [] }
 
+/** イメージ練習の記録（種類ごと） */
+export interface ImageRecord {
+  /** 今のレベル（次はここから） */
+  level: number
+  /** 正解したことのある一番上のレベル（0 はまだなし） */
+  best: number
+  played: number
+  correct: number
+}
+
+export const EMPTY_IMAGE: ImageRecord = { level: 1, best: 0, played: 0, correct: 0 }
+
 export type BeadStyle = 'kaba' | 'tsuge'
 
 interface Prefs {
@@ -61,6 +74,7 @@ interface Store {
   /** コースごとに最後に開いたレッスン */
   lastLesson: Partial<Record<CourseId, string>>
   exams: Record<string, ExamRecord>
+  image: Partial<Record<ImageKind, ImageRecord>>
   /** 最後にバックアップした日時（ISO） */
   lastBackup: string | null
 
@@ -72,6 +86,10 @@ interface Store {
   recordTech: (keys: Iterable<TechKey>, ok: boolean) => void
   /** 模擬検定の結果。passedName は合格した級（なければ null）、rank は級の順位（小さいほど上） */
   recordExam: (key: string, score: number, timeMs: number, timed: boolean, passedName: string | null, rankOf: (name: string) => number) => void
+  /** イメージ練習のレベルを自分で選ぶ */
+  setImageLevel: (kind: ImageKind, level: number) => void
+  /** イメージ練習の1問の結果。level は解いたレベル、next は次のレベル。helped はもう一度見たとき */
+  recordImage: (kind: ImageKind, level: number, ok: boolean, helped: boolean, next: number) => void
   /** バックアップした日時を記録 */
   markBackup: () => void
   /** バックアップから戻す（今の記録と良い方を合わせる） */
@@ -104,6 +122,7 @@ export const useStore = create<Store>()(
       streakDays: [],
       lastLesson: {},
       exams: {},
+      image: {},
       lastBackup: null,
 
       markExplained: (id) =>
@@ -171,12 +190,33 @@ export const useStore = create<Store>()(
           return { exams: { ...s.exams, [key]: r }, streakDays }
         }),
 
+      setImageLevel: (kind, level) =>
+        set((s) => ({ image: { ...s.image, [kind]: { ...(s.image[kind] ?? EMPTY_IMAGE), level } } })),
+
+      recordImage: (kind, level, ok, helped, next) =>
+        set((s) => {
+          const r = s.image[kind] ?? EMPTY_IMAGE
+          const d = today()
+          return {
+            image: {
+              ...s.image,
+              [kind]: {
+                level: next,
+                best: ok && !helped ? Math.max(r.best, level) : r.best,
+                played: r.played + 1,
+                correct: r.correct + (ok ? 1 : 0),
+              },
+            },
+            streakDays: s.streakDays.includes(d) ? s.streakDays : [...s.streakDays, d].slice(-400),
+          }
+        }),
+
       markBackup: () => set({ lastBackup: new Date().toISOString() }),
 
       restoreBackup: (bk, savedAt) =>
         set((s) => ({
           ...(mergeBackup(
-            { progress: s.progress, tech: s.tech, streakDays: s.streakDays, lastLesson: s.lastLesson, exams: s.exams },
+            { progress: s.progress, tech: s.tech, streakDays: s.streakDays, lastLesson: s.lastLesson, exams: s.exams, image: s.image },
             bk,
           ) as Partial<Store>),
           lastBackup: savedAt && (!s.lastBackup || savedAt > s.lastBackup) ? savedAt : s.lastBackup,
@@ -184,7 +224,7 @@ export const useStore = create<Store>()(
 
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
 
-      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {} }),
+      resetAll: () => set({ progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {} }),
     }),
     {
       name: 'soroban-dojo',
