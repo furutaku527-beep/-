@@ -24,6 +24,7 @@ export function TrendChart({
   minStep,
   maxValue,
   name,
+  view = '',
 }: {
   kind: 'bar' | 'line'
   slots: Slot[]
@@ -33,12 +34,20 @@ export function TrendChart({
   minStep?: number
   /** これより上に目もりを出さない（正解率の100%など） */
   maxValue?: number
-  /** 何のグラフか（読み上げ・表の見出し） */
+  /** 何のグラフか（読み上げ） */
   name: string
+  /** 表示の切り替え（期間・条件など）。変わったら、選んでいた点を最新に戻す */
+  view?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(0)
   const [sel, setSel] = useState<number | null>(null)
+  // key で作り直すと、一瞬グラフが消えてページが短くなり、画面が上に戻ってしまうので、中身だけ入れかえる
+  const [shown, setShown] = useState(view)
+  if (shown !== view) {
+    setShown(view)
+    setSel(null)
+  }
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return

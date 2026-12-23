@@ -90,7 +90,7 @@ export function Growth({ nav, freeKey }: { nav: Nav; freeKey?: string }) {
                 ]}
               />
               <TrendChart
-                key={`${period}${amount}`}
+                view={`${period}${amount}`}
                 kind="bar"
                 name={amount === 'n' ? '解いた問題数' : '解いた時間'}
                 slots={amountSlots}
@@ -160,7 +160,7 @@ export function Growth({ nav, freeKey }: { nav: Nav; freeKey?: string }) {
                   />
                   {freeSlots.some((s) => s.v !== null) ? (
                     <TrendChart
-                      key={`${period}${metric}${key}`}
+                      view={`${period}${metric}${key}`}
                       kind="line"
                       name={`${rec.label}の${metric === 'score' ? 'スコア' : metric === 'speed' ? '1問の秒数' : '正解率'}`}
                       slots={freeSlots}
@@ -169,7 +169,9 @@ export function Growth({ nav, freeKey }: { nav: Nav; freeKey?: string }) {
                       maxValue={metric === 'rate' ? 100 : undefined}
                     />
                   ) : (
-                    <p className="tip">この期間の記録はありません。期間を長くしてみよう。</p>
+                    <div className="chart">
+                      <p className="tip">この期間の記録はありません。期間を長くしてみよう。</p>
+                    </div>
                   )}
                   <div className="setting-desc">{m.note}</div>
                   <details className="growth-table">

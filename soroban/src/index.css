@@ -1632,6 +1632,8 @@ button {
   font-variant-numeric: tabular-nums;
 }
 .chart {
+  /* 描き直す間も高さを空けておく（ページが短くなって、画面が上に戻るのを防ぐ） */
+  min-height: 216px;
   width: 100%;
   min-width: 0;
 }
