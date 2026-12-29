@@ -19,12 +19,13 @@ const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime()
 const run = (o: Partial<FreeRun> = {}): FreeRun => ({ at: at(1), score: 1500, ms: 300000, ok: 10, n: 10, ...o })
 
 describe('スコア', () => {
-  it('正解100点＋速さボーナス。速いほど高く、不正解とヒントは0点', () => {
+  it('正解100点＋速さボーナス。速いほど高く、ヒントは50点、不正解は0点', () => {
     expect(problemScore(true, false, 30000, 30000)).toBe(200)
     expect(problemScore(true, false, 15000, 30000)).toBe(300)
     expect(problemScore(true, false, 60000, 30000)).toBe(150)
     expect(problemScore(false, false, 1000, 30000)).toBe(0)
-    expect(problemScore(true, true, 1000, 30000)).toBe(0)
+    expect(problemScore(true, true, 1000, 30000)).toBe(50)
+    expect(problemScore(false, true, 1000, 30000)).toBe(0)
     expect(Number.isFinite(problemScore(true, false, 0, 30000))).toBe(true)
   })
   it('どの条件にも目安の時間がある', () => {

@@ -37,6 +37,9 @@ export interface FreeRecord {
   days: FreeDay[]
 }
 
+/** ヒントを使って正解した問題の点数 */
+export const HINT_SCORE = 50
+
 const TOP = 5
 const RECENT = 20
 
@@ -44,10 +47,11 @@ const RECENT = 20
 
 /**
  * 1問のスコア。正解100点＋速さボーナス（目安の時間ちょうどで100点。速いほど増えて上限なし）。
- * 不正解とヒントを使った問題は0点
+ * ヒントを使って正解した問題は50点（速さボーナスなし）、不正解は0点
  */
 export function problemScore(ok: boolean, hinted: boolean, ms: number, parMs: number): number {
-  if (!ok || hinted) return 0
+  if (!ok) return 0
+  if (hinted) return HINT_SCORE
   return 100 + Math.round((100 * parMs) / Math.max(500, ms))
 }
 
