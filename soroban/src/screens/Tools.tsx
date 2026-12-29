@@ -15,7 +15,7 @@ import {
   freeProblem,
   freeTitle,
 } from '../content/free'
-import { type FreeOutcome, addRun, fmtMs, problemScore } from '../logic/growth'
+import { type FreeOutcome, HINT_SCORE, addRun, fmtMs, problemScore } from '../logic/growth'
 import type { Problem } from '../logic/problems'
 import { playCount, playFlash, playNg, playOk, playSample, unlockAudio } from '../sfx'
 import { TECH_NAMES, useStore, weakTechs } from '../store'
@@ -143,11 +143,21 @@ export function FreePractice({ nav }: { nav: Nav }) {
         problems={problems}
         onRecord={onRecord}
         resultExtra={outcome && <FreeResult o={o} outcome={outcome} />}
+        rowNote={(a) => (
+          <>
+            {fmtMs(a.ms)}
+            {a.ok && a.hinted && '・💡ヒント使用'}
+            <strong>{problemScore(a.ok, a.hinted, a.ms, freePar(o))}点</strong>
+          </>
+        )}
+        hintConfirm={`ヒントを使うと、この問題は正解しても${HINT_SCORE}点になります（速さボーナスなし）`}
         onRetry={start}
         onExit={() => setProblems(null)}
       />
     )
 
+  /** ボーナスが 100点×k になる1問の時間 */
+  const sec = (k: number) => `${Number((freePar(o) / 1000 / k).toFixed(1))}秒`
   const yesNo = [
     { v: 'no', t: 'なし' },
     { v: 'yes', t: 'あり' },
@@ -238,6 +248,17 @@ export function FreePractice({ nav }: { nav: Nav }) {
               🏆 この条件はまだ記録がありません。最後まで解くと、ハイスコアが残ります。
             </div>
           )}
+          <details className="growth-table">
+            <summary>点数の決まり方</summary>
+            <ul className="score-rule">
+              <li>正解：100点＋速さボーナス</li>
+              <li>
+                この条件の速さボーナス：1問 {sec(1)} で100点、{sec(1.5)} で150点、{sec(2)} で200点（速いほど増えます）
+              </li>
+              <li>💡ヒントを使って正解：{HINT_SCORE}点（ボーナスなし）</li>
+              <li>不正解：0点</li>
+            </ul>
+          </details>
         </div>
         <button className="btn primary big" onClick={start}>
           スタート

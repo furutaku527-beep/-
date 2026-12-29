@@ -69,6 +69,10 @@ interface Props {
   nextLabel?: string
   /** 結果画面に、点数とタイムのかわりに出すもの（フリー練習のスコア） */
   resultExtra?: React.ReactNode
+  /** 結果の一覧で、1問ごとに添えるもの（フリー練習の時間と点数） */
+  rowNote?: (a: AnswerInfo) => React.ReactNode
+  /** ヒントを使う前に確認する文（フリー練習では点数が下がるため） */
+  hintConfirm?: string
 }
 
 const MODE_LABEL: Record<Mode, string> = {
@@ -150,6 +154,7 @@ export function Session(props: Props) {
         timeMs={endMs}
         results={results}
         givens={givens.current}
+        answers={answers.current}
       />
     )
   }
@@ -184,6 +189,7 @@ export function Session(props: Props) {
         mode={mode}
         places={places}
         isLast={idx + 1 >= problems.length}
+        hintConfirm={props.hintConfirm}
         onAnswered={(ok, plan, given, info) => {
           onAnswered(given, info)
           if (plan && problem.kind === 'calc') recordTech(techKeysOf(plan), ok)
@@ -213,6 +219,7 @@ interface PVProps {
   /** given：あなたの答え（表示用の文字） */
   onAnswered: (ok: boolean, plan: Plan | null, given: string, info: AnswerInfo) => void
   onNext: () => void
+  hintConfirm?: string
   /** 模擬検定：正解・不正解をその場で見せずに次へ進む */
   blind?: boolean
   /** そろばんを使わず、数字で答える（実物のそろばんや暗算で解く） */
@@ -231,6 +238,7 @@ export function ProblemView({
   isLast,
   onAnswered,
   onNext,
+  hintConfirm,
   blind,
   keypad,
   onSkip,
@@ -258,6 +266,7 @@ export function ProblemView({
   const [flash, setFlash] = useState<'ok' | 'ng' | null>(null)
   const [hintOn, setHintOn] = useState(false)
   const hinted = useRef(false)
+  const [askHint, setAskHint] = useState(false)
   const clock = useSolveClock()
   const [demo, setDemo] = useState(false)
   // お手本をどの手順から見せるか（つまずいたところから見るとき）
@@ -391,6 +400,7 @@ export function ProblemView({
 
   const check = () => {
     unlockAudio()
+    setAskHint(false)
     if (readMode) {
       // まず盤を読んで入力してもらう
       setReading(true)
@@ -646,6 +656,11 @@ export function ProblemView({
               <button
                 className={`btn ${hintOn ? 'on' : ''}`}
                 onClick={guard(() => {
+                  // 点数に関わるときは、押しまちがいを防ぐために一度確認する
+                  if (hintConfirm && !hinted.current && !answered) {
+                    setAskHint((a) => !a)
+                    return
+                  }
                   hinted.current = true
                   setHintOn((h) => !h)
                 })}
@@ -673,6 +688,29 @@ export function ProblemView({
             </div>
           )}
           <Keypad value={input} onChange={guard(setInput)} onSubmit={guard(check)} />
+        </div>
+      )}
+
+      {askHint && !feedback && !reading && (
+        <div className="pv-guide">
+          <div className="guide-box hint">
+            <div className="guide-line">{hintConfirm}</div>
+            <div className="hint-ask">
+              <button className="btn small" onClick={guard(() => setAskHint(false))}>
+                使わない
+              </button>
+              <button
+                className="btn small primary"
+                onClick={guard(() => {
+                  hinted.current = true
+                  setAskHint(false)
+                  setHintOn(true)
+                })}
+              >
+                ヒントを見る
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -737,9 +775,9 @@ export function ProblemView({
 // ───────────────────────── 結果 ─────────────────────────
 
 function ResultView(
-  props: Props & { score: number; total: number; timeMs: number; results: boolean[]; givens: string[] },
+  props: Props & { score: number; total: number; timeMs: number; results: boolean[]; givens: string[]; answers: AnswerInfo[] },
 ) {
-  const { mode, score, total, timeMs, results, givens, problems, spec } = props
+  const { mode, score, total, timeMs, results, givens, answers, problems, spec } = props
   const pass = props.pass ?? total
   const passed = mode === 'test' ? score >= pass : true
   let stars = 0
@@ -812,6 +850,7 @@ function ResultView(
               {answerText(p, spec)}
               {!results[i] && givens[i] && <span className="rr-given">あなた：{givens[i]}</span>}
             </span>
+            {props.rowNote && answers[i] && <span className="rr-note">{props.rowNote(answers[i])}</span>}
           </div>
         ))}
       </div>
