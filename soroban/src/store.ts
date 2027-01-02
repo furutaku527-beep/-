@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { ALL_LESSONS, courseOf, lessonsOf } from './content'
 import { type CourseId, type Lesson, type Mode, countOf } from './content/types'
-import { type BackupState, mergeBackup } from './logic/backup'
+import { type BackupState, mergeBackup, upgradeFree } from './logic/backup'
 import { type DayLog, type FreeRecord, dateKey } from './logic/growth'
 import type { ImageKind } from './content/image'
 import type { TechKey } from './logic/planner'
@@ -270,7 +270,7 @@ export const useStore = create<Store>()(
       // 後から増えた設定項目に既定値を入れる
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Store>
-        return { ...current, ...p, exams: p.exams ?? {}, prefs: { ...current.prefs, ...(p.prefs ?? {}) } }
+        return { ...current, ...p, exams: p.exams ?? {}, free: upgradeFree(p.free ?? {}), prefs: { ...current.prefs, ...(p.prefs ?? {}) } }
       },
     },
   ),

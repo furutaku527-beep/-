@@ -19,12 +19,16 @@ export interface FreeRun {
   ms: number
   ok: number
   n: number
+  /** 💡ヒントを使った */
+  hint?: boolean
 }
 
 /** フリー練習の1日：[日付, その日の最高スコア, 正解数, 問題数, 解いていた秒数, 回数] */
 export type FreeDay = [d: string, best: number, ok: number, n: number, sec: number, runs: number]
 
 export interface FreeRecord {
+  /** スコアの計算のしかた（2：全体のタイムで速さボーナスを決める） */
+  v?: 2
   label: string
   plays: number
   bestScore: number
@@ -45,14 +49,61 @@ const RECENT = 20
 
 // ───────────────────────── スコア ─────────────────────────
 
+export interface ScoredAnswer {
+  ok: boolean
+  ms: number
+  hinted: boolean
+}
+
+export interface FreeScore {
+  score: number
+  /** 正解の点（1問100点、ヒントを使った正解は50点） */
+  base: number
+  /** 速さボーナス */
+  bonus: number
+}
+
+/** 速さボーナス：1問の平均が目安の時間ちょうどなら、正解（ヒントなし）1問につき100点。速いほど増えて上限なし */
+function speedBonus(clean: number, n: number, ms: number, parMs: number): number {
+  return Math.round((clean * 100 * parMs * n) / Math.max(500 * n, ms))
+}
+
 /**
- * 1問のスコア。正解100点＋速さボーナス（目安の時間ちょうどで100点。速いほど増えて上限なし）。
- * ヒントを使って正解した問題は50点（速さボーナスなし）、不正解は0点
+ * フリー練習1回のスコア＝正解の点＋速さボーナス。
+ * ボーナスは全体のタイムで決める（1問ごとに計算して足すと、数問だけ極端に速い回のほうが、
+ * 合計タイムの速い回より高くなってしまう）。正解数が同じなら、タイムが速いほうが必ず高い
  */
-export function problemScore(ok: boolean, hinted: boolean, ms: number, parMs: number): number {
-  if (!ok) return 0
-  if (hinted) return HINT_SCORE
-  return 100 + Math.round((100 * parMs) / Math.max(500, ms))
+export function freeScore(answers: ScoredAnswer[], parMs: number): FreeScore {
+  const clean = answers.filter((a) => a.ok && !a.hinted).length
+  const hinted = answers.filter((a) => a.ok && a.hinted).length
+  const base = clean * 100 + hinted * HINT_SCORE
+  const bonus = speedBonus(clean, answers.length, answers.reduce((t, a) => t + a.ms, 0), parMs)
+  return { score: base + bonus, base, bonus }
+}
+
+/** 前の計算（1問ごとの速さボーナス）で付けたスコアを、今の計算に直す */
+export function convertFree(r: FreeRecord, parMs: number): FreeRecord {
+  if (r.v === 2) return r
+  const fix = (x: FreeRun): FreeRun => {
+    const now = x.ok * 100 + speedBonus(x.ok, x.n, x.ms, parMs)
+    // 前の計算では、全問正解でヒントなしなら必ず今の計算以上になる。下回るのはヒントを使った回
+    // （使った数は残っていないので、スコアはそのままにする）
+    const hint = x.ok === x.n && x.score + x.n < now
+    return { ...x, score: Math.min(x.score, now), ...(hint ? { hint: true } : {}) }
+  }
+  const top = r.top.map(fix)
+  const recent = r.recent.map(fix)
+  const runs = uniqRuns([...top, ...recent])
+  const newTop = topOf(runs)
+  const best = newTop[0]?.score ?? 0
+  const days = r.days.map((d): FreeDay => {
+    const old = [...r.top, ...r.recent].filter((x) => dateKey(new Date(x.at)) === d[0])
+    const same = runs.filter((x) => dateKey(new Date(x.at)) === d[0]).map((x) => x.score)
+    // その日のいちばんの回が残っていれば直せる。残っていない古い日は、そのまま（ハイスコアは超えない）
+    const known = old.some((x) => x.score === d[1])
+    return [d[0], known ? Math.max(...same) : Math.min(d[1], best), d[2], d[3], d[4], d[5]]
+  })
+  return { ...r, v: 2, bestScore: best, top: newTop, recent, days }
 }
 
 export interface FreeOutcome {
@@ -71,7 +122,7 @@ export function addRun(
   /** 全問正解でヒントも使っていない */
   perfect: boolean,
 ): { record: FreeRecord; outcome: FreeOutcome } {
-  const r: FreeRecord = prev ?? { label, plays: 0, bestScore: 0, bestTimeMs: null, top: [], recent: [], days: [] }
+  const r: FreeRecord = prev ?? { v: 2, label, plays: 0, bestScore: 0, bestTimeMs: null, top: [], recent: [], days: [] }
   const newTime = perfect && (r.bestTimeMs === null || run.ms < r.bestTimeMs)
   const d = dateKey(new Date(run.at))
   const sec = Math.round(run.ms / 1000)
@@ -84,6 +135,7 @@ export function addRun(
   }
   return {
     record: {
+      v: 2,
       label,
       plays: r.plays + 1,
       bestScore: Math.max(r.bestScore, run.score),
@@ -105,16 +157,17 @@ export function addRun(
 function topOf(runs: FreeRun[]): FreeRun[] {
   return runs
     .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score || a.at - b.at)
+    .sort((a, b) => b.score - a.score || a.ms - b.ms || a.at - b.at)
     .slice(0, TOP)
 }
 
 // ───────────────────────── バックアップと合わせる ─────────────────────────
 
 function uniqRuns(runs: FreeRun[]): FreeRun[] {
-  return [...new Map(runs.map((r) => [`${r.at}-${r.score}`, r])).values()]
+  return [...new Map(runs.map((r) => [r.at, r])).values()]
 }
 
+/** どちらも今の計算のスコアになっていること（convertFree） */
 export function mergeFree(a: FreeRecord | undefined, b: FreeRecord): FreeRecord {
   if (!a) return b
   const days = new Map(a.days.map((d) => [d[0], d]))
@@ -129,6 +182,7 @@ export function mergeFree(a: FreeRecord | undefined, b: FreeRecord): FreeRecord 
   }
   const times = [a.bestTimeMs, b.bestTimeMs].filter((x): x is number => x !== null)
   return {
+    v: 2,
     label: a.label,
     plays: Math.max(a.plays, b.plays),
     bestScore: Math.max(a.bestScore, b.bestScore),
