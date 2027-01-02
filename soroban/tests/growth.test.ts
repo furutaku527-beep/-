@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { FREE_DEFAULT, type FreeOpts, freeKey, freeLabel, freePar } from '../src/content/free'
+import { decodeBackup, encodeBackup, makeBackup, upgradeFree } from '../src/logic/backup'
+import { FREE_DEFAULT, type FreeOpts, freeKey, freeLabel, freePar, parOfKey } from '../src/content/free'
 import {
+  type FreeRecord,
   type FreeRun,
   addRun,
   bucketsOf,
   dayNo,
   fmtMs,
   fmtSpan,
+  freeScore,
   mergeDaily,
   mergeFree,
   niceTicks,
-  problemScore,
   sumDaily,
   sumFree,
 } from '../src/logic/growth'
@@ -19,14 +21,66 @@ const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime()
 const run = (o: Partial<FreeRun> = {}): FreeRun => ({ at: at(1), score: 1500, ms: 300000, ok: 10, n: 10, ...o })
 
 describe('スコア', () => {
-  it('正解100点＋速さボーナス。速いほど高く、ヒントは50点、不正解は0点', () => {
-    expect(problemScore(true, false, 30000, 30000)).toBe(200)
-    expect(problemScore(true, false, 15000, 30000)).toBe(300)
-    expect(problemScore(true, false, 60000, 30000)).toBe(150)
-    expect(problemScore(false, false, 1000, 30000)).toBe(0)
-    expect(problemScore(true, true, 1000, 30000)).toBe(50)
-    expect(problemScore(false, true, 1000, 30000)).toBe(0)
-    expect(Number.isFinite(problemScore(true, false, 0, 30000))).toBe(true)
+  const A = (ms: number, ok = true, hinted = false) => ({ ok, ms, hinted })
+  const total = (xs: ReturnType<typeof A>[]) => freeScore(xs, 30000).score
+
+  it('正解1問100点＋全体のタイムで決まる速さボーナス', () => {
+    expect(freeScore(Array(10).fill(A(30000)), 30000)).toEqual({ score: 2000, base: 1000, bonus: 1000 })
+    expect(total(Array(10).fill(A(15000)))).toBe(3000)
+    expect(total([A(30000), A(30000, false)])).toBe(200)
+    expect(total([A(30000), A(30000, true, true)])).toBe(250)
+    expect(total([A(0, false)])).toBe(0)
+    expect(Number.isFinite(total([A(0)]))).toBe(true)
+  })
+
+  it('正解数が同じなら、ばらつきに関係なく、合計タイムの速いほうが必ず高い', () => {
+    let x = 7
+    const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647
+    for (let t = 0; t < 2000; t++) {
+      const ok = Math.ceil(rnd() * 10)
+      const make = () => Array.from({ length: 10 }, (_, i) => A(3000 + rnd() * 60000, i < ok))
+      const [a, b] = [make(), make()]
+      const sum = (r: typeof a) => r.reduce((m, q) => m + q.ms, 0)
+      const [fast, slow] = sum(a) < sum(b) ? [a, b] : [b, a]
+      expect(total(fast)).toBeGreaterThanOrEqual(total(slow))
+      // 1問でも多く正解したほうが、同じタイムなら高い
+      if (ok < 10) expect(total(a.map((q, i) => (i === ok ? { ...q, ok: true } : q)))).toBeGreaterThan(total(a))
+    }
+  })
+
+  it('前の計算の記録を直すと、全問正解で速い回が1位になる', () => {
+    const at = (d: number, h: number) => new Date(2027, 0, d, h).getTime()
+    const R = (d: number, h: number, score: number, ok: number, sec: number): FreeRun => ({ at: at(d, h), score, ms: sec * 1000, ok, n: 10 })
+    const runs = [R(1, 9, 1710, 10, 238.2), R(1, 10, 2396, 10, 234), R(1, 11, 2079, 8, 214.4), R(2, 9, 2129, 9, 251.7), R(2, 10, 2368, 10, 227.3)]
+    const old: FreeRecord = {
+      label: 'x', plays: 30, bestScore: 2396, bestTimeMs: 227300,
+      top: [runs[1], runs[4], runs[3], runs[2], runs[0]], recent: runs,
+      days: [['2026-12-20', 2050, 20, 20, 600, 2], ['2027-01-01', 2396, 28, 30, 687, 3], ['2027-01-02', 2368, 19, 20, 479, 2]],
+    }
+    const key = 'calc:4-5-mix:10'
+    const now = upgradeFree({ [key]: old })[key]
+    expect(now.top.map((t) => [t.score, t.ok, t.ms, !!t.hint])).toEqual([
+      [2320, 10, 227300, false],
+      [2282, 10, 234000, false],
+      [1973, 9, 251700, false],
+      [1919, 8, 214400, false],
+      [1710, 10, 238200, true], // ヒントを使った回
+    ])
+    expect(now).toMatchObject({ bestScore: 2320, bestTimeMs: 227300, plays: 30 })
+    expect(now.days.map((d) => d[1])).toEqual([2050, 2282, 2320])
+    // 何度読み込んでも、二重には直さない
+    expect(upgradeFree({ [key]: now })[key]).toEqual(now)
+    // 前のコードを戻しても、古い計算のハイスコアは戻ってこない
+    const file = { ...makeBackup({ progress: {}, tech: {}, streakDays: [], lastLesson: {}, exams: {}, image: {}, daily: {}, free: { [key]: old } }) }
+    expect(mergeFree(now, decodeBackup(encodeBackup(file)).state.free[key])).toEqual(now)
+  })
+
+  it('記録のキーからも同じ目安の時間になる', () => {
+    const list: Partial<FreeOpts>[] = [
+      { digits: 4, terms: 10, ops: 'mix' }, { kind: 'mul', mul: '3x2', zero: true }, { kind: 'mul', mul: 'mix', zero: true },
+      { kind: 'div', div: '2-2', zero: true, remainder: true }, { kind: 'div', div: 'mix' }, { kind: 'kuku', kuku: 'mix' },
+    ]
+    for (const x of list) expect(parOfKey(freeKey({ ...FREE_DEFAULT, ...x }))).toBe(freePar({ ...FREE_DEFAULT, ...x }))
   })
   it('どの条件にも目安の時間がある', () => {
     const o = (x: Partial<FreeOpts>): FreeOpts => ({ ...FREE_DEFAULT, ...x })

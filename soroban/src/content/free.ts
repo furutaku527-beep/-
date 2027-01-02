@@ -102,7 +102,19 @@ export function freeKey(o: FreeOpts): string {
   return `${o.kind}:${main}:${o.count}`
 }
 
-/** 速さボーナスの目安の時間（1問、ミリ秒）。ちょうどこの時間で解くとボーナス100点 */
+/** 記録のキーから、速さボーナスの目安の時間（freePar）を出す */
+export function parOfKey(key: string): number {
+  const [kind, main] = key.split(':')
+  const o: FreeOpts = { ...FREE_DEFAULT, kind: kind as FreeKind }
+  if (kind === 'calc') {
+    const [digits, terms] = main.split('-').map(Number)
+    return freePar({ ...o, digits, terms })
+  }
+  const name = main.replace(/[rz]+$/, '')
+  return freePar({ ...o, mul: name, div: name })
+}
+
+/** 速さボーナスの目安の時間（1問、ミリ秒）。平均がちょうどこの時間なら、正解1問につき100点 */
 export function freePar(o: FreeOpts): number {
   const avg = (keys: string[], sec: (a: number, b: number) => number) =>
     keys.reduce((t, k) => {

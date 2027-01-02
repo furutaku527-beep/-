@@ -22,6 +22,7 @@ const sample: BackupState = {
   daily: { '2026-12-02': [20, 18, 240.5] },
   free: {
     'calc:4-5-mix:10': {
+      v: 2,
       label: '4桁・5口・加減算・10問',
       plays: 1,
       bestScore: 2010,

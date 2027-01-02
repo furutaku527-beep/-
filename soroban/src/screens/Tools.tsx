@@ -15,7 +15,7 @@ import {
   freeProblem,
   freeTitle,
 } from '../content/free'
-import { type FreeOutcome, HINT_SCORE, addRun, fmtMs, problemScore } from '../logic/growth'
+import { type FreeOutcome, type FreeScore, HINT_SCORE, addRun, fmtMs, freeScore } from '../logic/growth'
 import type { Problem } from '../logic/problems'
 import { playCount, playFlash, playNg, playOk, playSample, unlockAudio } from '../sfx'
 import { TECH_NAMES, useStore, weakTechs } from '../store'
@@ -111,15 +111,16 @@ export function FreePractice({ nav }: { nav: Nav }) {
   const key = freeKey(o)
   const rec = useStore((s) => s.free[key])
   const saveFree = useStore((s) => s.saveFree)
-  const [outcome, setOutcome] = useState<FreeOutcome | null>(null)
+  const [outcome, setOutcome] = useState<(FreeOutcome & { detail: FreeScore }) | null>(null)
   const onRecord = (r: SessionResult) => {
-    const par = freePar(o)
-    const score = r.answers.reduce((a, x) => a + problemScore(x.ok, x.hinted, x.ms, par), 0)
+    const detail = freeScore(r.answers, freePar(o))
     const ms = Math.round(r.answers.reduce((a, x) => a + x.ms, 0))
     const perfect = r.answers.every((x) => x.ok && !x.hinted)
-    const res = addRun(rec, { at: Date.now(), score, ms, ok: r.score, n: r.total }, freeLabel(o), perfect)
+    const hint = r.answers.some((x) => x.hinted)
+    const run = { at: Date.now(), score: detail.score, ms, ok: r.score, n: r.total, ...(hint ? { hint } : {}) }
+    const res = addRun(rec, run, freeLabel(o), perfect)
     saveFree(key, res.record)
-    setOutcome(res.outcome)
+    setOutcome({ ...res.outcome, detail })
   }
 
   const start = () => {
@@ -147,10 +148,10 @@ export function FreePractice({ nav }: { nav: Nav }) {
           <>
             {fmtMs(a.ms)}
             {a.ok && a.hinted && '・💡ヒント使用'}
-            <strong>{problemScore(a.ok, a.hinted, a.ms, freePar(o))}点</strong>
+            <strong>{a.ok ? (a.hinted ? HINT_SCORE : 100) : 0}点</strong>
           </>
         )}
-        hintConfirm={`ヒントを使うと、この問題は正解しても${HINT_SCORE}点になります（速さボーナスなし）`}
+        hintConfirm={`ヒントを使うと、この問題は正解しても100点ではなく${HINT_SCORE}点になり、速さボーナスも減ります`}
         onRetry={start}
         onExit={() => setProblems(null)}
       />
@@ -251,12 +252,12 @@ export function FreePractice({ nav }: { nav: Nav }) {
           <details className="growth-table">
             <summary>点数の決まり方</summary>
             <ul className="score-rule">
-              <li>正解：100点＋速さボーナス</li>
+              <li>正解1問で100点（💡ヒントを使うと{HINT_SCORE}点、不正解は0点）</li>
               <li>
-                この条件の速さボーナス：1問 {sec(1)} で100点、{sec(1.5)} で150点、{sec(2)} で200点（速いほど増えます）
+                速さボーナス：全問正解で、1問の平均が {sec(1)} なら＋{(o.count * 100).toLocaleString()}点、{sec(1.5)} なら＋
+                {(o.count * 150).toLocaleString()}点、{sec(2)} なら＋{(o.count * 200).toLocaleString()}点
               </li>
-              <li>💡ヒントを使って正解：{HINT_SCORE}点（ボーナスなし）</li>
-              <li>不正解：0点</li>
+              <li>正解数が同じなら、タイムが速いほうが必ず高くなります（ヒントなしのとき）</li>
             </ul>
           </details>
         </div>
@@ -269,7 +270,7 @@ export function FreePractice({ nav }: { nav: Nav }) {
 }
 
 /** フリー練習の結果：スコア・ハイスコアとの差・上位5回・直近のグラフ */
-function FreeResult({ o, outcome }: { o: FreeOpts; outcome: FreeOutcome }) {
+function FreeResult({ o, outcome }: { o: FreeOpts; outcome: FreeOutcome & { detail: FreeScore } }) {
   const rec = useStore((s) => s.free[freeKey(o)])
   const { run, prevBest, newBest, prevTimeMs, newTime } = outcome
   if (!rec) return null
@@ -281,6 +282,9 @@ function FreeResult({ o, outcome }: { o: FreeOpts; outcome: FreeOutcome }) {
     <div className="free-result">
       <div className="fr-score">
         <span>スコア</span> {run.score.toLocaleString()}
+      </div>
+      <div className="result-tip">
+        正解 {outcome.detail.base.toLocaleString()}点 ＋ 速さボーナス {outcome.detail.bonus.toLocaleString()}点
       </div>
       <div className={`result-msg ${newBest ? 'ok' : ''}`}>
         {newBest
@@ -307,6 +311,7 @@ function FreeResult({ o, outcome }: { o: FreeOpts; outcome: FreeOutcome }) {
               <strong>{t.score.toLocaleString()}</strong>
               <span>
                 {t.ok}/{t.n}・{fmtMs(t.ms)}
+                {t.hint && ' 💡'}
               </span>
               <span>{t.at === run.at ? '今回' : day(t.at)}</span>
             </li>
@@ -321,7 +326,7 @@ function FreeResult({ o, outcome }: { o: FreeOpts; outcome: FreeOutcome }) {
             name="直近のスコア"
             slots={rec.recent.map((r, i) => ({
               tick: i === rec.recent.length - 1 ? '今回' : day(r.at),
-              label: `${day(r.at)}・${r.ok}/${r.n}・${fmtMs(r.ms)}`,
+              label: `${day(r.at)}・${r.ok}/${r.n}・${fmtMs(r.ms)}${r.hint ? '・💡ヒント使用' : ''}`,
               v: r.score,
             }))}
             fmt={(v) => `${v.toLocaleString()}点`}

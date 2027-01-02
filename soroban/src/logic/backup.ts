@@ -6,7 +6,8 @@
  * 引き継ぎコード（文字列）やファイルに書き出しておけば、いつでも戻せる。
  * 戻すときは今の記録と「良い方」を合わせるので、古いバックアップで記録が減ることはない。
  */
-import { type DayLog, type FreeRecord, mergeDaily, mergeFree } from './growth'
+import { parOfKey } from '../content/free'
+import { type DayLog, type FreeRecord, convertFree, mergeDaily, mergeFree } from './growth'
 import type { ExamRecord, ImageRecord, LessonProgress, TechStat } from '../store'
 
 export interface BackupState {
@@ -48,6 +49,11 @@ export function makeBackup(state: BackupState, now = new Date()): BackupFile {
       free: state.free,
     },
   }
+}
+
+/** フリー練習の記録を、今のスコアの計算に直す（直してあれば何もしない） */
+export function upgradeFree(free: Record<string, FreeRecord>): Record<string, FreeRecord> {
+  return Object.fromEntries(Object.entries(free).map(([k, r]) => [k, convertFree(r, parOfKey(k))]))
 }
 
 function toBase64(text: string): string {
@@ -110,7 +116,7 @@ export function decodeBackup(text: string): BackupFile {
       // 前のバージョンのバックアップには入っていない
       image: s.image ?? {},
       daily: s.daily ?? {},
-      free: s.free ?? {},
+      free: upgradeFree(s.free ?? {}),
     },
   }
 }
